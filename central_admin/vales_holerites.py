@@ -94,7 +94,7 @@ def read_staff():
 
 def read_account(account_id):
     with closing(sqlite_accounts()) as con:
-        row = con.execute("""SELECT c.id,c.valor,c.fornecedor,
+        row = con.execute("""SELECT c.id,c.valor,c.fornecedor,c.enviado_pagamento_em,
               h.funcionario_id,h.competencia,
               CASE WHEN EXISTS (SELECT 1 FROM pagamentos p WHERE p.conta_id=c.id
               AND p.data_pagamento IS NOT NULL AND TRIM(p.data_pagamento)!='')
@@ -374,6 +374,10 @@ def journal():
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
     conn.execute("""CREATE TABLE IF NOT EXISTS staff_payment_members(
         account_id INTEGER PRIMARY KEY, operation TEXT NOT NULL)""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS legacy_discount_releases(
+        operation TEXT PRIMARY KEY, account_id INTEGER NOT NULL,
+        payload TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
     return conn
 
 
@@ -546,65 +550,10 @@ def prepare_submission(payload,account_id=None):
                     "Holerite com vales reservados não pode alterar valor, competência "
                     "ou funcionário sem estorno/revisão dos descontos.")
             return None
-    raw=payload.get("nh_vales")
-    if not raw:
-        if str(payload.get("holerite"))=="sim":
-            employee=payload.get("funcionario_id")
-            if employee not in ("",None):
-                existing=quote(positive_id(employee),payload.get("competencia"),payload.get("valor"))
-                if existing["parcelas"]:
-                    raise BridgeError("Há vales vinculados nesta competência. Confira os descontos antes de salvar.")
-            # Funcionário ainda sem vínculo, mas encontrado pelo nome no
-            # Meus Controles: exigir confirmação explícita antes de gravar
-            # o valor INTEGRAL do holerite e deixar o vale de fora.
-            candidate_name=payload.get("funcionario_nome") or payload.get("fornecedor")
-            if employee not in ("",None):
-                target=positive_id(employee)
-                candidate_name=next((p["nome"] for p in read_staff()
-                    if int(p["id"])==target),candidate_name)
-            normalized=name_key(candidate_name)
-            if normalized:
-                source_staff,source_installments=read_controls()
-                matching={int(e["id"]) for e in source_staff
-                          if name_key(e["name"])==normalized}
-                due=payload.get("competencia")
-                if matching and any(
-                    int(i["employee_id"]) in matching
-                    and i["due_month"]==due
-                    and dec(i["amount"])>dec(i["paid"])
-                    for i in source_installments
-                ):
-                    raise BridgeError(
-                        "O funcionário tem vales nesta competência. Confirme o vínculo "
-                        "e o desconto no formulário antes de salvar.")
-        return None
-    if not isinstance(raw,str) or len(raw)>8192:
-        raise BridgeError("Dados de conciliação dos Vales inválidos.")
-    try:data=json.loads(raw)
-    except (TypeError,ValueError):raise BridgeError("Seleção dos Vales inválida.") from None
-    if not isinstance(data,dict):
-        raise BridgeError("Seleção dos Vales inválida.")
-    if str(payload.get("holerite"))!="sim":
-        raise BridgeError("Desconto de vale só pode ser aplicado em holerite.")
-    emp=payload.get("funcionario_id")
-    emp_id=positive_id(emp) if emp not in ("",None) else None
-    if emp_id is not None:
-        if emp_id not in {int(x["id"]) for x in read_staff()}:
-            raise BridgeError("Funcionário do holerite não encontrado.")
-    else:
-        name=payload.get("funcionario_nome","")
-        if len(name_key(name))<6:
-            raise BridgeError("Nome do novo funcionário do holerite não foi confirmado.")
-    chosen=data.get("selecionadas")
-    if not isinstance(chosen,list) or not chosen:
-        raise BridgeError("Selecione as parcelas dos Vales antes de salvar.")
-    q=quote(emp_id, payload.get("competencia"), data.get("original"),
-            selected=chosen,vale_employee_id=data.get("vale_employee_id"))
-    if dec(payload.get("valor"))!=dec(q["valor_pagar"]):
-        raise BridgeError("Valor do holerite mudou depois dos descontos. Recalcule antes de salvar.")
-    result={"quote":q,"employee_id":emp_id,"employee_name":name_key(payload.get("funcionario_nome") or payload.get("fornecedor")),
-            "selected":chosen}
-    return result
+    # Não reservar ou abater vales no cadastro, inclusive com cliente antigo.
+    if payload.get("nh_vales"):
+        raise BridgeError("Descontos de vales são escolhidos somente em Gerar pagamento, no módulo Funcionários. Atualize a página e confira o valor integral do holerite.")
+    return None
 
 
 def after_submission(plan,account_id):
@@ -690,6 +639,9 @@ def settle_account(account_id):
         return {"ok":True,"status":"aguardando_pagamento","account_id":account_id}
     settled=0;errors=[]
     with LOCK,closing(journal()) as con:
+        release=con.execute("SELECT operation FROM legacy_discount_releases WHERE account_id=? AND status='pending'", (account_id,)).fetchone()
+        if release and staff_operation_applied(release["operation"]):
+            return {"ok":False,"status":"restauracao_pendente","account_id":account_id}
         member=con.execute("SELECT operation FROM staff_payment_members WHERE account_id=?", (account_id,)).fetchone()
         if member and not staff_operation_applied(member["operation"]):
             return {"ok":False,"status":"envio_em_conferencia","account_id":account_id}
