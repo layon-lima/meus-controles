@@ -378,6 +378,9 @@ def journal():
         operation TEXT PRIMARY KEY, account_id INTEGER NOT NULL,
         payload TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS staff_employment(
+        employee_id INTEGER PRIMARY KEY, active INTEGER NOT NULL DEFAULT 1,
+        changed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
     return conn
 
 
