@@ -174,6 +174,17 @@ for invalid in [{**manual,"ativo":False},{**manual,"holerites":person["holerites
     try:_payment_quote(invalid,{"ids":[],"manual_amount":"2000.00","vales":[3]})
     except BridgeError:pass
     else:raise AssertionError("Pagamento avulso indevido")
+from central_admin.funcionarios import month_payment_status
+p={"holerites":[{"competencia":"2026-11","paga":False,"enviado":True},{"competencia":"2026-11","paga":False,"enviado":False}],"outras_contas":[]}
+assert month_payment_status(p,"2026-11")["estado"]=="partial"
+p["holerites"][1]["enviado"]=True
+assert month_payment_status(p,"2026-11")["estado"]=="sent"
+for a in p["holerites"]:a["paga"]=True
+assert month_payment_status(p,"2026-11")["estado"]=="paid"
+assert month_payment_status(p,"2026-12")["estado"]=="none"
+p={"holerites":[],"outras_contas":[{"pagamento_manual":True,"vencimento":"2026-11-30","paga":False,"enviado":True}]}
+assert month_payment_status(p,"2026-11")["estado"]=="sent"
+print("OK: estados mensais de pagamento, incluindo parcial e manual.")
 print("OK: cálculo e seleção de pagamento de funcionário, inclusive avulso.")
 PY
 ) || fail "Teste de pagamento de funcionario falhou."
@@ -385,14 +396,13 @@ grep -Fq 'rx-xml-no-order-' "$APP/static/recebimentos_imports.js" || fail "Marca
 grep -Fq 'hasCompatible:valid.length>0' "$APP/static/recebimentos_imports.js" || fail "Marcador condicional e aproximacao XML ausentes."
 grep -Fq 'function convertedTotal(quantity,factor)' "$APP/static/recebimentos_imports.js" || fail "Conversao por unidade ausente."
 echo "OK: arrastar PDFs/XML, sugestao por historico/produto/saldo e pesquisa de pedidos; gravacao somente apos confirmacao."
-# Gerenciamento Pix separado; não executar operação de escrita no deploy.
-grep -Fq 'id="managePix"' "$APP/static/funcionarios.html" \
-  || fail "Gerenciamento Pix ausente da tela."
-grep -Fq '/central/api/funcionarios/pix' "$APP/static/funcionarios.js" \
-  || fail "Interface de edição Pix ausente."
-grep -Fq 'def update_pix(payload):' "$APP/funcionarios.py" \
-  || fail "Integração de cadastro Pix ausente."
-echo "OK: gerenciamento Pix usa cadastro original do Contas; nenhuma chave alterada pelo instalador."
+# Configurações individuais; não executar escrita no deploy.
+grep -Fq 'function staffSettings(person)' "$APP/static/funcionarios.js" || fail "Engrenagem individual ausente."
+grep -Fq 'request("pix"' "$APP/static/funcionarios.js" || fail "Interface de edição Pix ausente."
+grep -Fq 'def update_pix(payload):' "$APP/funcionarios.py" || fail "Integração Pix ausente."
+grep -Fq 'function monthlyIndicator(person)' "$APP/static/funcionarios.js" || fail "Indicador mensal ausente."
+if grep -Fq 'id="pixPanel"' "$APP/static/funcionarios.html"; then fail "Painel Pix separado ainda presente."; fi
+echo "OK: configurações individuais e status mensal."
 # Saldos pendentes e histórico pago ficam separados; sem ações de vínculo manual.
 grep -Fq 'function openAmounts(person)' "$APP/static/funcionarios.js" \
   || fail "Painel de Funcionários antigo: cálculo de pendências não instalado."
@@ -496,28 +506,15 @@ for asset in horizon-theme.css horizon-logo.svg confirm-actions.js confirm-actio
     || fail "Recurso HTTPS $asset nao corresponde ao novo arquivo."
 done
 echo "OK: tema e logotipo confirmados no endereco HTTPS de uso do navegador."
-# Verificar as duas abas reais no HTTPS, sem modificar chaves Pix.
-for view in staff pix; do
-  QUERY="v=20261126vales3-$(date +%s)-$RANDOM"
-  [[ "$view" != pix ]] || QUERY="$QUERY&view=pix"
+# Verificar a lista única de funcionários no HTTPS.
+for view in staff; do
+  QUERY="v=20261130gear-$(date +%s)-$RANDOM"
   curl -fsS --max-time 20 -H "Cookie: $COOKIE" -H 'Cache-Control: no-cache' \
     "$PUBLIC/modules/funcionarios/?$QUERY" -o "$TMP/pix-page" \
-    || fail "Pagina publica de Funcionarios ($view) indisponivel."
-  grep -Fq 'href="/central/modules/funcionarios/?view=pix"' "$TMP/pix-page" \
-    || fail "Aba Gerenciar Pix ausente."
-  grep -Fq 'id="pixTitle">Gerenciar Pix dos funcionários' "$TMP/pix-page" \
-    || fail "Painel Pix ausente."
-  grep -Fq 'id="addVale"' "$TMP/pix-page" || fail "Botao de vale nao chegou ao HTTPS."
-  grep -Fq 'value="valeHistory"' "$TMP/pix-page" || fail "Historico de vales nao chegou ao HTTPS."
-  if [[ "$view" == pix ]]; then
-    grep -Fq 'class="central-operational nh-scope-funcionarios nhf-view-pix"' "$TMP/pix-page" \
-      || fail "Servidor nao abriu a aba Pix diretamente."
-    grep -Fq 'id="managePix" aria-current="page"' "$TMP/pix-page" \
-      || fail "Aba Pix nao esta selecionada."
-  else
-    grep -Fq 'id="staffTab" aria-current="page"' "$TMP/pix-page" \
-      || fail "Aba de saldos nao esta selecionada."
-  fi
+    || fail "Pagina publica de Funcionarios indisponivel."
+  grep -Fq 'id="staffList"' "$TMP/pix-page" || fail "Lista ausente."
+  grep -Fq 'id="addVale"' "$TMP/pix-page" || fail "Botao de vale ausente."
+  if grep -Fq 'id="pixPanel"' "$TMP/pix-page"; then fail "Painel Pix separado ainda servido."; fi
   for asset in funcionarios.js funcionarios.css; do
     # A referencia esperada vem do HTML instalado nesta mesma revisao,
     # nao de uma versao fixa de outro dia. Continua conferindo HTML e bytes HTTPS.
@@ -540,7 +537,7 @@ PY
       || fail "Recurso Pix $asset diverge da versao instalada."
   done
 done
-echo "OK: adicionar vale, historico e abas de Funcionarios confirmados no HTTPS."
+echo "OK: lista única de Funcionarios confirmada no HTTPS."
 curl -fsS --max-time 20 -H "Cookie: $COOKIE" -H 'Cache-Control: no-cache' \
   "$PUBLIC/modules/recebimentos/?v=20261125draft2" -o "$TMP/rx-page" \
   || fail "Recebimentos indisponivel no HTTPS."
