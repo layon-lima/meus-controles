@@ -132,14 +132,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.respond(401, {"ok":False,"erro":"Sessão não autorizada."})
                 return
             # A aba Pix tem URL própria; o servidor seleciona a vista antes da pintura.
-            pix_view = parse_qs(urlsplit(self.path).query).get("view") == ["pix"]
             body, compressed=static_payload("funcionarios.html",False)
-            if pix_view:
-                body = body.replace(b'class="central-operational nh-scope-funcionarios"',
-                                    b'class="central-operational nh-scope-funcionarios nhf-view-pix"',1)
-                body = body.replace(b'id="managePix" href=',b'id="managePix" aria-current="page" href=',1)
-            else:
-                body = body.replace(b'id="staffTab" href=',b'id="staffTab" aria-current="page" href=',1)
             if "gzip" in self.headers.get("Accept-Encoding","").lower():
                 body, compressed=gzip.compress(body,compresslevel=5),True
             self.respond(200,body,"text/html; charset=utf-8",
