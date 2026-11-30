@@ -45,6 +45,12 @@ def competence(value=None):
     return bridge.valid_month(value)
 
 
+def monthly_payment_label(month):
+    names=("janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro")
+    month=bridge.valid_month(month)
+    return "Pagamento mês de "+names[int(month[5:7])-1]+"/"+month[:4]
+
+
 def account_links(con):
     con.execute("""CREATE TABLE IF NOT EXISTS staff_account_links(
         account_id INTEGER PRIMARY KEY,
@@ -665,7 +671,7 @@ def _payment_quote(person,payload):
             raise bridge.BridgeError("Valor avulso permitido apenas sem holerite cadastrado e sem outro crédito em aberto.")
         gross=bridge.dec(payload["manual_amount"])
         if gross<=ZERO:raise bridge.BridgeError("Informe um valor positivo.")
-        accounts=[{"id":0,"valor":serial(gross),"enviado":False,"competencia":"","referencia":"Pagamento avulso"}]
+        accounts=[{"id":0,"valor":serial(gross),"enviado":False,"competencia":"","referencia":monthly_payment_label(competence())}]
     vales=[all_vales[i] for i in deductions]
     credit=sum((amount(a["valor"]) for a in accounts),ZERO)
     debit=sum((amount(v["saldo_a_descontar"]) for v in vales),ZERO)
@@ -689,12 +695,14 @@ def _payment_quote(person,payload):
             raise bridge.BridgeError("Não foi possível distribuir os descontos sem repetir uma parcela já vinculada.")
     def brl(x):
         return "R$ "+format(amount(x),",.2f").replace(",","@").replace(".",",").replace("@",".")
-    lines=["PAGAMENTO — "+person["nome"],"TOTAL: "+brl(credit-debit),""]
+    lines=["PAGAMENTO — "+person["nome"].upper(),"TOTAL: "+brl(credit-debit),""]
     for a in accounts:
         label=bridge.name_key(str(a.get("referencia") or "")+" "+str(a.get("observacoes") or ""))
         kind="13º salário" if ("DECIMO" in label or "13º" in label or "13°" in label) else "Holerite"
         title=(kind+" "+a["competencia"][5:7]+"/"+a["competencia"][:4] if a["competencia"] else
                a["referencia"] or a["documento"] or "Conta")
+        if not a["competencia"] and bridge.name_key(title)=="PAGAMENTO AVULSO" and re.fullmatch(r"20\d{2}-(?:0[1-9]|1[0-2])-\d{2}",a.get("vencimento","")):
+            title=monthly_payment_label(a["vencimento"][:7])
         if any(d["conta_id"]==a["id"] for d in person["descontos"]):title+=" (líquido anterior)"
         lines.append("+ "+brl(a["valor"])+" — "+title)
     for v in vales:
