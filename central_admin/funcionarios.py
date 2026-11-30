@@ -390,12 +390,27 @@ def update_pix(payload):
     O token interno nunca sai do servidor e a base continua montada só leitura.
     """
     from .operations_gateway import _upstream, _requested_origin
-    employee_id=bridge.positive_id(payload.get("funcionario_id"))
+    try:employee_id=int(payload.get("funcionario_id"))
+    except (ValueError,TypeError):raise bridge.BridgeError("Funcionário inválido.") from None
     key=payload.get("chave_pix")
     previous=payload.get("chave_anterior")
     if not isinstance(key,str) or not isinstance(previous,str) or len(key)>150 or any(ord(c)<32 for c in key):
         raise bridge.BridgeError("Chave Pix inválida.")
     key=key.strip()
+    if employee_id<0:
+        if previous or not key:
+            raise bridge.BridgeError("Informe uma chave Pix para cadastrar o funcionário.")
+        with bridge.LOCK,closing(bridge.journal()) as con:
+            eid,name,owned,staff,people,links=_vale_context(employee_id)
+            if len(owned)!=1 or any(bridge._same_employee_name(p["nome"],name) for p in people):
+                raise bridge.BridgeError("Cadastro semelhante existente. Confira o vínculo antes de cadastrar Pix.")
+            result=_contas_payment_request("/api/holerites/funcionarios",{"nome":name,"chave_pix":key})
+            new_id=bridge.positive_id(result.get("id"))
+            con.execute("INSERT INTO staff_links(vale_employee_id,contas_employee_id) VALUES(?,?)",(-eid,new_id))
+            # A situação do perfil virtual continua válida após cadastrar Pix.
+            con.execute("INSERT OR IGNORE INTO staff_employment(employee_id,active,changed_at) SELECT ?,active,changed_at FROM staff_employment WHERE employee_id=?",(new_id,eid))
+            con.commit()
+            return {"ok":True,"funcionario_id":new_id}
     employees,_=read_contas()
     employee=next((p for p in employees if int(p["id"])==employee_id),None)
     if not employee:
