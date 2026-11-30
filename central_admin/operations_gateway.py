@@ -144,7 +144,7 @@ def rewrite_text(text, prefix, kind):
             css += '<link rel="stylesheet" href="/central/contas_pdf_review.css?v=20261121a">'
             js += '<script defer src="/central/contas_pdf_review.js?v=20261121a"></script>'
             css += '<link rel="stylesheet" href="/central/vales_holerites.css?v=20261121b">'
-            js += '<script defer src="/central/vales_holerites.js?v=20261121b"></script>'
+            js += '<script defer src="/central/vales_holerites.js?v=20261130form1"></script>'
             css += '<link rel="stylesheet" href="/central/holerites_vales.css?v=20261121a">'
             js += '<script defer src="/central/holerites_vales.js?v=20261125draft2"></script>'
         # O tema final deve vir DEPOIS de todas as folhas legadas e do módulo.
