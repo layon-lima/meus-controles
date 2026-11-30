@@ -307,3 +307,17 @@ body.central-operational #metricVales{color:#b42323!important}
 .nhf-payment-total{padding:12px 10px;background:#f1f4f6;border-radius:6px;font-size:17px;font-variant-numeric:tabular-nums}
 .nhf-payment-message{box-sizing:border-box;resize:vertical;width:100%;padding:12px;border:1px solid #dce0e5;border-radius:6px;line-height:1.55;font:inherit;min-height:150px}
 .nhf-vale-dialog [hidden]{display:none!important}
+
+/* Configurações independentes do botão de expansão, sem área Pix separada. */
+.nhf-staff-top{position:relative;min-width:0}
+body.central-operational .nhf-staff-top .nhf-staff-summary{padding-right:88px;position:relative}
+body.central-operational .nhf-staff-top .nhf-chevron{position:absolute;right:16px;top:50%;translate:0 -50%;width:20px}
+body.central-operational .nhf-staff-top .nhf-staff-gear{position:absolute;right:42px;top:50%;transform:translateY(-50%);width:34px;height:34px;min-width:34px;min-height:34px;padding:0;border:0;border-radius:7px;background:transparent;color:#667582;font-size:21px;line-height:1;display:grid;place-items:center;cursor:pointer;box-shadow:none}
+body.central-operational .nhf-staff-top .nhf-staff-gear:hover{background:#edf0f3;color:#303740}
+.nhf-name-line{display:flex;align-items:center;gap:8px;min-width:0}
+.nhf-name-line strong{min-width:0}
+body.central-operational .nhf-month-status{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:23px;height:22px;border-radius:6px;font-size:14px;font-weight:800;letter-spacing:-2px;padding-right:2px;line-height:1;color:#9aa3ad;background:#f2f4f6}
+body.central-operational .nhf-month-status.sent{color:#2563a6;background:#e9f2ff}
+body.central-operational .nhf-month-status.paid{color:#16803d;background:#e6f5ec}
+body.central-operational .nhf-month-status.partial{color:#a46b0d;background:#fff3d9}
+@media(max-width:720px){body.central-operational .nhf-staff-top .nhf-staff-summary{padding-right:76px;grid-template-columns:minmax(0,1fr)}body.central-operational .nhf-staff-top .nhf-staff-gear{right:33px;width:30px;min-width:30px}body.central-operational .nhf-staff-top .nhf-chevron{right:8px}}
