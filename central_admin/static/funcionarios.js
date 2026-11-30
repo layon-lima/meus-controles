@@ -284,6 +284,22 @@
           saveVale(next.dialog,{action,id:record.id,funcionario_id:person.id,...get()},save);
         }catch(err){pixFeedback(err.message,true);}});
       }
+      if(person.reservas_antigas?.length){
+        const section=e("section","nhf-vale-record");
+        section.append(e("strong","","Descontos antigos no cadastro do holerite"),e("p","","Libere essas reservas para escolher os descontos somente ao gerar o pagamento."));
+        const release=valeButton("Liberar reservas antigas",async()=>{
+          if(valeBusy)return;
+          if(!await confirmVale("Restaurar o valor integral dos holerites e liberar os vales? Se algum já foi enviado, confirme que NÃO foi pago e que o pedido anterior de pagamento será cancelado."))return;
+          valeBusy=true;release.disabled=true;
+          try{
+            const result=await paymentApi(person,"release_legacy",{confirm_unsent_payment:true});
+            await refresh();dialog.close();
+            pixFeedback(result.restored.length+" holerite(s) restaurado(s). "+(result.skipped.length?result.skipped.length+" pendente(s) de revisão: "+result.skipped.map(x=>x.reason).join("; "):"Vales liberados para seleção."),!!result.skipped.length);
+          }catch(err){pixFeedback(err.message,true);}
+          finally{valeBusy=false;release.disabled=false;}
+        },"nhf-btn");
+        section.append(release);body.append(section);
+      }
       if(!data.cadastros.length)body.append(e("p","nhf-muted","Nenhum vale cadastrado. Adicione o primeiro."));
       for(const record of data.cadastros){
         const status=e("div","nhf-vale-actions");
