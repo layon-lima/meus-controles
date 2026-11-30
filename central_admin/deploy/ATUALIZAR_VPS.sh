@@ -185,7 +185,7 @@ for entry in 'api/resumo' \
     cp "$TMP/response" "$TMP/resumo.json"
   else
     if [[ "$entry" == 'modules/contas/' ]]; then
-      grep -Fq '/central/contas_batch.js' "$TMP/response" \
+      grep -Fq '/central/contas_batch.js?v=20261130fila1' "$TMP/response" \
         || fail "Fila de Contas não foi incluída no módulo."
       grep -Fq '/central/contas_batch.css' "$TMP/response" \
         || fail "Estilo da fila de Contas não foi incluído."
@@ -524,6 +524,7 @@ for asset in contas_batch.js contas_batch.css contas_pdf_review.js contas_pdf_re
     "http://127.0.0.1:18771/$asset")"
   [[ "$HTTP" == 200 ]] || fail "Arquivo $asset da fila de Contas ausente."
 done
+grep -Fq 'await accountImportRefresh' "$APP/static/contas_batch.js" || fail "Fila otimizada de Contas ausente."
 grep -Fq 'startDetectedHolerite(result)' "$APP/static/contas_batch.js" \
   || fail "Importação em lote não reutiliza conferência e holerites originais."
 grep -Fq 'source.kind === "file"' "$APP/static/contas_pdf_review.js" \
