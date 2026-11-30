@@ -603,6 +603,9 @@ def _payment_quote(person,payload):
     all_vales={v["id"]:v for v in person["parcelas"]}
     if any(i not in all_accounts or all_accounts[i]["paga"] for i in ids):
         raise bridge.BridgeError("Há contas já pagas ou de outro funcionário. Atualize o painel.")
+    legacy={d["conta_id"] for d in person.get("reservas_antigas",[])}
+    if legacy.intersection(ids):
+        raise bridge.BridgeError("Libere a reserva antiga do holerite antes de gerar o pagamento.")
     grouped={i for b in person.get("pagamentos_gerados",[]) for i in b["ids"]}
     if grouped.intersection(ids):
         raise bridge.BridgeError("Uma conta já pertence a pagamento agrupado. Consulte a mensagem enviada ou confirme o pagamento existente.")
@@ -685,6 +688,7 @@ def release_legacy_discounts(employee_id=None, allow_sent=False):
             WHERE m.account_id IS NULL AND d.status='reserved' AND d.vale_payment_id IS NULL
             AND (? IS NULL OR d.employee_id=?) ORDER BY d.account_id""",(employee_id,employee_id))]
         for aid in ids:
+            operation=None
             try:
                 rows=[dict(r) for r in con.execute("SELECT * FROM discounts WHERE account_id=? ORDER BY id",(aid,))]
                 if not rows or any(r["status"]!="reserved" or r["vale_payment_id"] is not None for r in rows):
@@ -732,7 +736,7 @@ def release_legacy_discounts(employee_id=None, allow_sent=False):
                 restored.append({"id":aid,"valor":plan["after"],"desconto_liberado":serial(bridge.dec(plan["after"])-bridge.dec(plan["before"]))})
             except PaymentRejected as exc:
                 con.rollback()
-                if 'operation' in locals() and not bridge.staff_operation_applied(operation):
+                if operation and not bridge.staff_operation_applied(operation):
                     con.execute("UPDATE legacy_discount_releases SET status='cancelled' WHERE operation=? AND account_id=?",(operation,aid))
                 skipped.append({"id":aid,"reason":str(exc)})
             except Exception:
