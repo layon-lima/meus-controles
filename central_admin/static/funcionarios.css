@@ -299,3 +299,11 @@ body.central-operational .nhf-staff-summary .nhf-stat.payable strong,
 body.central-operational #metricTotal{color:#16803d!important}
 body.central-operational .nhf-staff-summary .nhf-stat.deduct strong,
 body.central-operational #metricVales{color:#b42323!important}
+
+/* Seleção financeira individual, com valores em centavos e mensagem copiável. */
+.nhf-payment-row{display:grid;grid-template-columns:20px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 8px;border-bottom:1px solid #e4e7eb;font-size:13px;cursor:pointer}
+.nhf-vale-dialog .nhf-payment-row input[type=checkbox]{width:18px;height:18px;padding:0;margin:0;accent-color:#303740}
+.nhf-payment-row strong{white-space:nowrap;font-variant-numeric:tabular-nums}
+.nhf-payment-total{padding:12px 10px;background:#f1f4f6;border-radius:6px;font-size:17px;font-variant-numeric:tabular-nums}
+.nhf-payment-message{box-sizing:border-box;resize:vertical;width:100%;padding:12px;border:1px solid #dce0e5;border-radius:6px;line-height:1.55;font:inherit;min-height:150px}
+.nhf-vale-dialog [hidden]{display:none!important}
