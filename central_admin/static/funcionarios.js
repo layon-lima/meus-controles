@@ -493,7 +493,7 @@
     header.type="button";header.setAttribute("aria-expanded","false");
     const who=e("span","nhf-person"),avatar=e("span","nhf-avatar",initials(person.nome));
     const copy=e("span","nhf-person-text");
-    copy.append(e("strong","",displayName(person.nome)));
+    const nameLine=e("span","nhf-name-line");nameLine.append(e("strong","",displayName(person.nome)),monthlyIndicator(person));copy.append(nameLine);
     if(person.ativo===false)copy.append(e("small","nhf-muted","Desligado"));
     else if(person.sem_holerite)copy.append(e("small","nhf-muted","Sem holerite"));
     who.append(avatar,copy);header.append(who);
@@ -513,14 +513,13 @@
       if(detail.dataset.loaded==="1")return;
       const controls=e("div","nhf-vale-actions");
       if(person.ativo!==false)controls.append(valeButton("+ Adicionar vale",()=>addVale(person.id)));
-      controls.append(valeButton("Gerenciar vales ("+Number(person.quantidade_vales||0)+")",()=>manageVales(person)),valeButton(person.ativo===false?"Reativar funcionário":"Desligar funcionário",()=>changeEmployment(person)));
+      // Gestão de cadastro e vales fica na engrenagem individual.
       if(person.ativo!==false&&(person.sem_holerite||[...balance.holerites,...balance.contas].some(a=>!(person.pagamentos_gerados||[]).some(b=>b.ids.includes(a.id)))))
-        controls.append(valeButton("Gerar pagamento",()=>{if(!person.pix_cadastrado||person.id<0){pixFeedback("Cadastre a chave Pix na aba Gerenciar Pix antes de gerar o pagamento.",true);return;}paymentDialog(person);},"nhf-btn"));
+        controls.append(valeButton("Gerar pagamento",()=>{if(!person.pix_cadastrado||person.id<0){staffSettings(person);pixFeedback("Cadastre a chave Pix antes de gerar o pagamento.",true);return;}paymentDialog(person);},"nhf-btn"));
       if(person.id>0){
         if([...balance.holerites,...balance.contas].some(a=>a.enviado))
           controls.append(valeButton("Confirmar pagamento",()=>paymentDialog(person,true),"nhf-btn"));
-        for(const batch of person.pagamentos_gerados||[])
-          controls.append(valeButton(batch.status==="pending"?"Retomar envio":"Ver mensagem enviada",()=>openGeneratedPayment(person,batch)));
+        // Mensagens já enviadas não precisam de botão na ficha.
       }
       detail.append(controls,makeTable(person),makeHistory(person));
       detail.dataset.loaded="1";
@@ -533,7 +532,9 @@
       card.classList.toggle("is-open",opening);
       state.openId=opening?person.id:null;
     });
-    card.append(header,detail);
+    const top=e("div","nhf-staff-top");
+    const gear=e("button","nhf-staff-gear","⚙");gear.type="button";gear.title="Configurações do funcionário";gear.setAttribute("aria-label","Configurações de "+displayName(person.nome));gear.addEventListener("click",()=>staffSettings(person));
+    top.append(header,gear);card.append(top,detail);
     if(person.id===state.openId){
       loadDetails();detail.hidden=false;
       header.setAttribute("aria-expanded","true");
@@ -575,76 +576,61 @@
     toast.hidden=false;toast.textContent=message;
     toast.classList.toggle("error",error);
   }
-  function renderPix(){
-    const list=$("pixList");
-    list.replaceChildren();
-    const people=(state.data?.funcionarios||[]).filter(p=>p.ativo!==false)
-      .sort(alphabetical);
-    for(const person of people){
-      const row=e("div","nhf-pix-row"),name=e("strong","",displayName(person.nome));
-      const input=e("input","nhf-pix-input");
-      input.type="password";input.value=person.chave_pix||"";input.readOnly=true;
-      input.maxLength=150;input.autocomplete="off";
-      input.setAttribute("aria-label","Chave Pix de "+displayName(person.nome));
-      const actions=e("div","nhf-pix-actions");
-      const button=label=>{const b=e("button","nhf-mini",label);b.type="button";return b;};
-      const show=button("Mostrar"),copy=button("Copiar"),edit=button(input.value?"Editar":"Cadastrar");
-      const save=button("Salvar"),cancel=button("Cancelar");
-      save.hidden=cancel.hidden=true;copy.disabled=!input.value;
-      show.addEventListener("click",()=>{
-        input.type=input.type==="password"?"text":"password";
-        show.textContent=input.type==="password"?"Mostrar":"Ocultar";
-      });
-      copy.addEventListener("click",async()=>{
-        try{await navigator.clipboard.writeText(person.chave_pix||"");pixFeedback("Chave Pix copiada.");}
-        catch{pixFeedback("Não foi possível copiar. Use Mostrar e copie a chave.",true);}
-      });
-      cancel.setAttribute("data-nh-draft-cancel","");save.setAttribute("data-nh-draft-save","");
-      function reset(){
-        row.removeAttribute("data-nh-draft");
-        input.value=person.chave_pix||"";input.type="password";input.readOnly=true;
-        show.textContent="Mostrar";edit.hidden=false;save.hidden=cancel.hidden=true;
-        copy.disabled=!input.value;
-      }
-      edit.addEventListener("click",()=>{
-        row.setAttribute("data-nh-draft","pix");
-        input.readOnly=false;input.type="text";show.textContent="Ocultar";
-        edit.hidden=true;save.hidden=cancel.hidden=false;copy.disabled=true;
-        input.focus?.();
-      });
-      cancel.addEventListener("click",reset);
-      save.addEventListener("click",async()=>{
-        if(pixSaving)return;
-        const key=input.value.trim(),previous=person.chave_pix||"";
-        if(key===previous){reset();return;}
-        pixSaving=true;save.disabled=cancel.disabled=true;
-        try{
-          const response=await fetch("/central/api/funcionarios/pix",{
-            method:"POST",credentials:"same-origin",cache:"no-store",
-            headers:{"Content-Type":"application/json","Accept":"application/json"},
-            body:JSON.stringify({funcionario_id:person.id,chave_pix:key,chave_anterior:previous})
-          });
-          const result=await response.json();
-          if(!response.ok||!result.ok)throw new Error(result.erro||"Não foi possível salvar o Pix.");
-          const promoted=Number(result.funcionario_id)!==Number(person.id);
-          person.chave_pix=key;person.pix_cadastrado=!!key;reset();
-          edit.textContent=key?"Editar":"Cadastrar";
-          pixFeedback("Chave Pix atualizada.");
-          if(promoted){pixSaving=false;await refresh();}
-        }catch(error){pixFeedback(error.message,true);}
-        finally{pixSaving=false;save.disabled=cancel.disabled=false;}
-      });
-      actions.append(show,copy,edit,save,cancel);
-      row.append(name,input,actions);list.append(row);
+  function staffSettings(person){
+    const {dialog,body}=valeDialog("Configurações — "+displayName(person.nome));
+    const form=e("form","nhf-vale-form");body.append(form);
+    const name=field(form,"Nome do funcionário","nome","text",person.nome);name.maxLength=160;
+    const pix=field(form,"Chave Pix","chave_pix","password",person.chave_pix||"",false);
+    pix.maxLength=150;pix.autocomplete="off";
+    const pixActions=e("div","nhf-vale-actions");
+    const show=valeButton("Mostrar Pix",()=>{pix.type=pix.type==="password"?"text":"password";show.textContent=pix.type==="password"?"Mostrar Pix":"Ocultar Pix";});
+    pixActions.append(show,valeButton("Copiar Pix",async()=>{try{await navigator.clipboard.writeText(pix.value);pixFeedback("Chave Pix copiada.");}catch{pix.focus();pix.select();}}));form.append(pixActions);
+    const save=e("button","nhf-btn","Salvar cadastro");save.type="submit";form.append(save);
+    const status=e("p","nhf-muted");form.append(status);
+    async function request(route,payload){
+      const res=await fetch("/central/api/funcionarios/"+route,{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(payload)});
+      const result=await res.json();if(!res.ok||!result.ok)throw new Error(result.erro||"Não foi possível salvar.");return result;
     }
-    if(!people.length)list.append(e("p","nhf-muted","Nenhum funcionário cadastrado no Contas."));
+    form.addEventListener("submit",async event=>{
+      event.preventDefault();if(pixSaving||valeBusy)return;
+      pixSaving=true;valeBusy=true;save.disabled=true;
+      let eid=person.id,previous=person.nome,oldPix=person.chave_pix||"";
+      try{
+        const nextName=name.value.trim(),key=pix.value.trim();
+        if(!nextName)throw new Error("Informe o nome.");
+        if(nextName!==previous){
+          const r=await request("renomear",{funcionario_id:eid,nome:nextName,nome_anterior:previous});
+          eid=Number(r.funcionario_id);previous=nextName;person.id=eid;person.nome=nextName;
+        }
+        if(key!==oldPix){
+          const r=await request("pix",{funcionario_id:eid,chave_pix:key,chave_anterior:oldPix});
+          eid=Number(r.funcionario_id);person.id=eid;person.chave_pix=key;
+        }
+        state.openId=eid;dialog.close();pixFeedback("Cadastro atualizado.");
+      }catch(err){status.textContent=err.message;}
+      finally{pixSaving=false;valeBusy=false;save.disabled=false;await refresh();}
+    });
+    const actions=e("div","nhf-vale-actions");
+    actions.append(valeButton("Gerenciar vales",()=>{dialog.close();manageVales(person);}),
+      valeButton(person.ativo===false?"Reativar funcionário":"Desligar funcionário",()=>{dialog.close();changeEmployment(person);}));
+    for(const batch of person.pagamentos_gerados||[]){
+      if(batch.status==="pending")actions.append(valeButton("Retomar envio pendente",()=>{dialog.close();openGeneratedPayment(person,batch);}));
+    }
+    body.append(actions);
+  }
+  function monthlyIndicator(person){
+    const p=person.pagamento_mes||{},status=p.estado||"none";
+    const labels={none:"Nenhum pagamento do mês enviado",partial:"Pagamento do mês parcialmente enviado",sent:"Pagamento do mês enviado",paid:"Pagamento do mês quitado"};
+    const mark=e("span","nhf-month-status "+status,status==="paid"?"✓✓":status==="sent"?"✓":status==="partial"?"◐":"○");
+    mark.title=(labels[status]||labels.none)+(p.total?" · "+p.pagos+"/"+p.total+" quitados":"");
+    mark.setAttribute("aria-label",mark.title);mark.setAttribute("role","img");
+    return mark;
   }
   function render(data){
     if(!Array.isArray(data.funcionarios))
       throw new Error("Lista de funcionários indisponível.");
     state.data=data;
-    // Carrega o painel permanente sem depender de clique, filtro ou expansão.
-    renderPix();
+    // Configurações individuais são abertas sob demanda.
     state.cards.clear();
     const list=$("staffList");list.replaceChildren();
     const people=data.funcionarios.slice().sort(alphabetical);
@@ -675,7 +661,6 @@
       if(!response.ok)throw new Error(data.erro||"Falha ao consultar Funcionários.");
       render(data);
     }catch(error){
-      $("pixList").replaceChildren(e("p","nhf-failed","Não foi possível carregar as chaves Pix. Use Atualizar para tentar novamente."));
       const list=$("staffList");
       list.replaceChildren(e("p","nhf-failed",
         "Não foi possível consultar os valores em aberto. "+(error.message||"")));
