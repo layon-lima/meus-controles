@@ -50,12 +50,12 @@
     const open=openAmounts(person),result=[];
     for(const h of open.holerites){
       result.push({tipo:"Holerite",descricao:"Holerite · "+monthLabel(h.competencia),
-        referencia:"Venc. "+safeDate(h.vencimento),valor:number(h.valor),
+        referencia:"Venc. "+safeDate(h.vencimento)+(h.enviado?" · Enviado para pagamento":""),valor:number(h.valor),
         order:h.vencimento||h.competencia||""});
     }
     for(const a of open.contas){
       result.push({tipo:"Conta",descricao:a.documento||a.referencia||a.fornecedor||"Conta do funcionário",
-        referencia:"Venc. "+safeDate(a.vencimento),valor:number(a.valor),
+        referencia:"Venc. "+safeDate(a.vencimento)+(a.enviado?" · Enviado para pagamento":""),valor:number(a.valor),
         order:a.vencimento||""});
     }
     for(const v of open.vales){
@@ -412,7 +412,7 @@
       catch{preview.focus();preview.select();status.textContent="Use Ctrl+C para copiar a mensagem selecionada.";}
     });
     send.hidden=true;copy.hidden=true;
-    body.append(e("strong","","Créditos"));
+    body.append(e("strong","","Créditos"),e("p","nhf-muted",confirming?"Marque somente as contas cujo pagamento já foi realizado.":"Valores líquidos cadastrados no Contas. Vales anteriormente abatidos não serão descontados novamente."));
     for(const a of credits)item(checks,a,(a.competencia?"Holerite · "+monthLabel(a.competencia):a.referencia||a.documento||"Conta")+" · Venc. "+safeDate(a.vencimento),a.valor,true);
     if(!credits.length)body.append(e("p","nhf-muted","Nenhum lançamento disponível para esta operação."));
     if(vales.length){
@@ -428,10 +428,11 @@
     const message=e("textarea","nhf-payment-message");message.readOnly=true;message.rows=10;message.value=batch.message;
     const status=e("p","nhf-muted",batch.status==="pending"?"Envio pendente de confirmação. Retome a operação existente.":"Mensagem do pagamento enviado.");
     const controls=e("div","nhf-vale-actions");
-    controls.append(valeButton("Copiar mensagem",async()=>{try{await navigator.clipboard.writeText(message.value);status.textContent="Mensagem copiada."}catch{message.focus();message.select();status.textContent="Use Ctrl+C para copiar."}}));
+    const copy=valeButton("Copiar mensagem",async()=>{try{await navigator.clipboard.writeText(message.value);status.textContent="Mensagem copiada."}catch{message.focus();message.select();status.textContent="Use Ctrl+C para copiar."}});
+    copy.hidden=batch.status==="pending";controls.append(copy);
     if(batch.status==="pending")controls.append(valeButton("Retomar envio",async()=>{
       if(valeBusy)return;valeBusy=true;
-      try{const result=await paymentApi(person,"resume",{operation:batch.operation});message.value=result.message;status.textContent="Envio confirmado. Copie a mensagem.";await refresh();}
+      try{const result=await paymentApi(person,"resume",{operation:batch.operation});message.value=result.message;copy.hidden=false;status.textContent="Envio confirmado. Copie a mensagem.";await refresh();}
       catch(err){status.textContent=err.message;await refresh();}
       finally{valeBusy=false;}
     },"nhf-btn"));
