@@ -144,7 +144,7 @@ def rewrite_text(text, prefix, kind):
             css += '<link rel="stylesheet" href="/central/contas_pdf_review.css?v=20261121a">'
             js += '<script defer src="/central/contas_pdf_review.js?v=20261121a"></script>'
             css += '<link rel="stylesheet" href="/central/vales_holerites.css?v=20261121b">'
-            js += '<script defer src="/central/vales_holerites.js?v=20261130form1"></script>'
+            js += '<script defer src="/central/vales_holerites.js?v=20261130semabatimento1"></script>'
             css += '<link rel="stylesheet" href="/central/holerites_vales.css?v=20261121a">'
             js += '<script defer src="/central/holerites_vales.js?v=20261125draft2"></script>'
         # O tema final deve vir DEPOIS de todas as folhas legadas e do módulo.
@@ -264,7 +264,7 @@ def proxy(handler):
     backend, module, target_path = target
     # Internal financial endpoint is invoked only after the Central validates
     # the employee, selected credits and reservations in its journal.
-    if backend=="contas" and target_path=="/api/staff/payment-send":
+    if backend=="contas" and target_path in ("/api/staff/payment-send","/api/staff/restore-legacy-discount"):
         handler.respond(403, {"ok":False,"erro":"Use Gerar pagamento na ficha de Funcionários."})
         return True
     prefix = "/central/modules/" + module
