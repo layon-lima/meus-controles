@@ -562,7 +562,8 @@ for asset in contas_batch.js contas_batch.css contas_pdf_review.js contas_pdf_re
   [[ "$HTTP" == 200 ]] || fail "Arquivo $asset da fila de Contas ausente."
 done
 grep -Fq 'await accountImportRefresh' "$APP/static/contas_batch.js" || fail "Fila otimizada de Contas ausente."
-grep -Fq 'Conta comum nunca recebe o valor de um holerite' "$APP/static/vales_holerites.js" || fail "Protecao dos valores de contas comuns ausente."
+grep -Fq 'Cadastre o valor integral do holerite, sem abater vales.' "$APP/static/vales_holerites.js" || fail "Cadastro sem descontos ausente."
+grep -Fq 'def release_legacy_discounts(' "$APP/funcionarios.py" || fail "Restauracao de reservas antigas ausente."
 grep -Fq 'startDetectedHolerite(result)' "$APP/static/contas_batch.js" \
   || fail "Importação em lote não reutiliza conferência e holerites originais."
 grep -Fq 'source.kind === "file"' "$APP/static/contas_pdf_review.js" \
@@ -786,6 +787,22 @@ HTTP="$(curl -sS -o /dev/null -w '%{http_code}' -X POST \
   --data '{}' http://127.0.0.1:18771/modules/contas/api/accounts)"
 [[ "$HTTP" == 403 ]] || fail "Barreira contra escrita sem Origin nao funcionou."
 SUCCESS=1
+# Depois de validar a instalação: corrigir exclusivamente reservas antigas
+# de holerites não pagos e nunca enviados. Reservas de pagamentos agrupados
+# e holerites já pagos permanecem intactos.
+echo "==> Liberando reservas antigas de vales (sem pagamentos ou baixas)..."
+if ! docker exec -i central-novo-horizonte-painel-1 python - <<'PY'
+from central_admin.funcionarios import release_legacy_discounts
+result=release_legacy_discounts()
+print("Holerites restaurados:",len(result["restored"]))
+for row in result["restored"]:
+    print("Conta",row["id"],"valor restaurado",row["valor"],"vale liberado",row["desconto_liberado"])
+for row in result["skipped"]:
+    print("Revisão necessária: conta",row["id"],row["reason"])
+PY
+then
+  echo "AVISO: confira reservas antigas em Funcionarios > Gerenciar vales."
+fi
 echo
 echo "CENTRAL ATUALIZADA COM SUCESSO."
 echo "ACESSO: https://controles.fazendanovohorizonte.com/central/"
@@ -805,4 +822,4 @@ echo "TRANSICAO: demais modulos mantem os motores originais ate migracao e verif
 echo "PAREAMENTO UNICO: execute cat /root/CENTRAL_NH_PRIMEIRO_ACESSO.txt e abra a URL privada no navegador."
 echo "Apos parear, nao e necessario digitar chaves: a sessao fica salva com cookie seguro."
 echo "ACESSO: sem sessao pareada, nao e possivel consultar ou alterar dados financeiros."
-echo "Bancos, Caddy, R2, Windows, GFARM e os aplicativos originais nao foram alterados."
+echo "Caddy, R2, Windows e GFARM preservados. Apenas reservas antigas elegíveis e valores correspondentes dos holerites foram corrigidos."
