@@ -525,6 +525,7 @@ for asset in contas_batch.js contas_batch.css contas_pdf_review.js contas_pdf_re
   [[ "$HTTP" == 200 ]] || fail "Arquivo $asset da fila de Contas ausente."
 done
 grep -Fq 'await accountImportRefresh' "$APP/static/contas_batch.js" || fail "Fila otimizada de Contas ausente."
+grep -Fq 'Conta comum nunca recebe o valor de um holerite' "$APP/static/vales_holerites.js" || fail "Protecao dos valores de contas comuns ausente."
 grep -Fq 'startDetectedHolerite(result)' "$APP/static/contas_batch.js" \
   || fail "Importação em lote não reutiliza conferência e holerites originais."
 grep -Fq 'source.kind === "file"' "$APP/static/contas_pdf_review.js" \
