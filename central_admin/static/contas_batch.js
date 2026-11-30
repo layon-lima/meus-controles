@@ -205,15 +205,20 @@
     state.phase="reading";state.intent="skip";state.ticket=null;
     render("Analisando "+file.name+" ("+(state.index+1)+" de "+count()+")…");
     try {
-      if(state.refreshAccountsOnNext){
-        const snapshot=await api(ACCOUNTS_API);
-        if(!Array.isArray(snapshot.accounts))
-          throw new Error("Não foi possível atualizar a lista de contas para conferir duplicidades.");
-        if(currentEpoch!==state.epoch)return;
-        state.existingRecords=snapshot.accounts;
-        state.refreshAccountsOnNext=false;
-      }
-      // Uma chamada por vez e sem a próxima antes de fechar a conferência.
+      // Reutilizar o reload disparado pelo commit do motor. Consultas de
+      // lista e leitura do próximo PDF podem rodar simultaneamente.
+      const refresh=state.refreshAccountsOnNext
+        ? (async()=>{
+            const reused=typeof accountImportRefresh!=="undefined"&&accountImportRefresh
+              ?await accountImportRefresh:null;
+            if(Array.isArray(reused))return reused;
+            const snapshot=await api(ACCOUNTS_API);
+            if(!Array.isArray(snapshot.accounts))
+              throw new Error("Não foi possível atualizar a lista de contas para conferir duplicidades.");
+            return snapshot.accounts;
+          })().then(records=>({records}),error=>({error}))
+        :null;
+      // Uma chamada OCR por vez, após fechar a conferência anterior.
       const response=await postPDF("/central/modules/contas/api/import/preview",file,{
         "X-Pdf-Name":encodeURIComponent(file.name),
         "X-Ocr-Mode":"hybrid"
@@ -222,6 +227,14 @@
       if(currentEpoch!==state.epoch)return;
       if(!response.ok||!result.ok||!result.ticket)
         throw new Error(result.error||"Não foi possível ler o PDF.");
+      state.ticket=result.ticket;
+      if(refresh){
+        const updated=await refresh;
+        if(currentEpoch!==state.epoch)return;
+        if(updated.error)throw updated.error;
+        state.existingRecords=updated.records;
+        state.refreshAccountsOnNext=false;
+      }
       const duplicateId=duplicateByPayment(result.fields,state.existingRecords);
       if(duplicateId!==null){
         // OCR identificou uma linha única ou PIX EMV que já existe.
