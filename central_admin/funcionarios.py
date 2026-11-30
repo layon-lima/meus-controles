@@ -51,6 +51,21 @@ def monthly_payment_label(month):
     return "Pagamento mês de "+names[int(month[5:7])-1]+"/"+month[:4]
 
 
+def month_payment_status(person,month):
+    # Competência de holerite e mês original do pagamento manual, nunca
+    # o simples saldo total ou a existência de um pagamento antigo.
+    current=[a for a in person["holerites"] if a["competencia"]==month]
+    current.extend(a for a in person["outras_contas"]
+                   if a.get("pagamento_manual") and a.get("vencimento","")[:7]==month)
+    if not current:
+        return {"estado":"none","total":0,"enviados":0,"pagos":0}
+    paid=sum(bool(a["paga"]) for a in current)
+    sent=sum(bool(a["paga"] or a["enviado"]) for a in current)
+    status=("paid" if paid==len(current) else "sent" if sent==len(current)
+            else "partial" if sent else "none")
+    return {"estado":status,"total":len(current),"enviados":sent,"pagos":paid}
+
+
 def account_links(con):
     con.execute("""CREATE TABLE IF NOT EXISTS staff_account_links(
         account_id INTEGER PRIMARY KEY,
@@ -173,6 +188,7 @@ def dashboard(month=None):
           "enviado":bool(str(a.get("enviado_pagamento_em") or "").strip()),
           "data_pagamento":str(a.get("data_pagamento") or ""),
           "origem_vinculo":"holerite" if employee_id else "confirmado",
+          "pagamento_manual":bool(a.get("manual_employee_id")),
         }
         if employee_id in rows:
             rows[employee_id]["holerites"].append(payload)
@@ -207,6 +223,7 @@ def dashboard(month=None):
         eid=person["id"]
         person["ativo"]=employment.get(eid,all(employment.get(-v,True) for v in person["vales_ids"]))
         person["sem_holerite"]=not bool(person["holerites"])
+        person["pagamento_mes"]=month_payment_status(person,month)
         holerites=[a for a in person["holerites"] if a["competencia"]==month]
         all_other=person["outras_contas"]
         # Outras contas sem competência de holerite não somem do painel:
@@ -389,6 +406,46 @@ def staff_employment(payload):
         bridge.event(con,"funcionario_reativado" if active else "funcionario_desligado",detail=str(eid))
         con.commit()
     return {"ok":True,"ativo":active}
+
+
+def rename_staff(payload):
+    try:eid=int(payload.get("funcionario_id"))
+    except (ValueError,TypeError):raise bridge.BridgeError("Funcionário inválido.") from None
+    name=str(payload.get("nome") or "").strip()
+    previous=str(payload.get("nome_anterior") or "").strip()
+    if not name or len(name)>160 or any(ord(c)<32 for c in name):
+        raise bridge.BridgeError("Informe um nome válido.")
+    with bridge.LOCK,closing(bridge.journal()) as con:
+        _,old,owned,staff,people,links=_vale_context(eid)
+        if old!=previous:
+            raise bridge.BridgeError("Nome alterado em outra sessão. Atualize a lista.")
+        if name==old:return {"ok":True,"funcionario_id":eid}
+        if any(int(p["id"])!=eid and bridge.name_key(p["nome"])==bridge.name_key(name) for p in people):
+            raise bridge.BridgeError("Já existe outro funcionário com esse nome.")
+        own_ids={int(v["id"]) for v in owned}
+        if any(int(v["id"]) not in own_ids and bridge.name_key(v["name"])==bridge.name_key(name) for v in staff):
+            raise bridge.BridgeError("Já existe outro funcionário com esse nome nos Vales.")
+        if eid>0:
+            employee=next(p for p in people if int(p["id"])==eid)
+            # Fixar vínculos encontrados por nome antes de mudar o cadastro.
+            for v in owned:
+                con.execute("INSERT OR IGNORE INTO staff_links(vale_employee_id,contas_employee_id) VALUES(?,?)",(int(v["id"]),eid))
+            con.commit()
+            result=_contas_payment_request("/api/holerites/funcionarios",{"id":eid,"nome":name,"chave_pix":employee.get("chave_pix") or ""})
+            new_id=bridge.positive_id(result.get("id"))
+            if new_id!=eid:raise bridge.BridgeError("Cadastro divergente.")
+        else:
+            if len(owned)!=1 or any(bridge._same_employee_name(p["nome"],old) for p in people):
+                raise bridge.BridgeError("Cadastro semelhante existente. Confira o vínculo.")
+            # Um perfil exclusivo de Vales ganha cadastro estável no Contas,
+            # sem holerite nem Pix fictício; preservar dívida pelo ID original.
+            result=_contas_payment_request("/api/holerites/funcionarios",{"nome":name,"chave_pix":""})
+            new_id=bridge.positive_id(result.get("id"))
+            con.execute("INSERT INTO staff_links(vale_employee_id,contas_employee_id) VALUES(?,?)",(-eid,new_id))
+            con.execute("INSERT OR IGNORE INTO staff_employment(employee_id,active,changed_at) SELECT ?,active,changed_at FROM staff_employment WHERE employee_id=?",(new_id,eid))
+        bridge.event(con,"funcionario_renomeado",detail=str(new_id))
+        con.commit()
+    return {"ok":True,"funcionario_id":new_id}
 
 
 def update_pix(payload):
@@ -890,6 +947,8 @@ def handle(handler):
             result=staff_payment(bridge.read_body(handler))
         elif handler.command=="POST" and path=="/api/funcionarios/situacao":
             result=staff_employment(bridge.read_body(handler))
+        elif handler.command=="POST" and path=="/api/funcionarios/renomear":
+            result=rename_staff(bridge.read_body(handler))
         elif handler.command=="POST" and path=="/api/funcionarios/pix":
             result=update_pix(bridge.read_body(handler))
         elif handler.command=="POST" and path=="/api/funcionarios/vincular-conta":
