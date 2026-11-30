@@ -345,28 +345,29 @@
   }
   function paymentDialog(person,confirming=false){
     const {dialog,body}=valeDialog((confirming?"Confirmar pagamento — ":"Gerar pagamento — ")+person.nome);
-    const open=openAmounts(person), credits=[...open.holerites,...open.contas].filter(a=>!!a.enviado===confirming);
+    const open=openAmounts(person), grouped=new Set((person.pagamentos_gerados||[]).flatMap(b=>b.ids));
+    const credits=[...open.holerites,...open.contas].filter(a=>!confirming||a.enviado);
     const vales=confirming?[]:open.vales;
     const checks=[],deductions=[];
     const status=e("p","nhf-muted"),total=e("strong","nhf-payment-total"),preview=e("textarea","nhf-payment-message");
     preview.readOnly=true;preview.rows=9;preview.hidden=true;
     const buttons=e("div","nhf-vale-actions");
     let quote=null;
-    function item(list,record,label,value,checked){
+    function item(list,record,label,value,checked,disabled=false){
       const row=e("label","nhf-payment-row"),cb=e("input");
-      cb.type="checkbox";cb.checked=checked;
+      cb.type="checkbox";cb.checked=checked;cb.disabled=disabled;
       row.append(cb,e("span","",label),e("strong","",br(value)));
       list.push({cb,record,value:Math.round(number(value)*100)});
       cb.addEventListener("change",recalc);
       body.append(row);
     }
-    function selection(){return {ids:checks.filter(x=>x.cb.checked).map(x=>x.record.id),vales:deductions.filter(x=>x.cb.checked).map(x=>x.record.id)}}
+    function selection(){return {ids:checks.filter(x=>x.cb.checked).map(x=>x.record.id),vales:deductions.filter(x=>x.cb.checked).map(x=>x.record.id),include_sent:checks.some(x=>x.cb.checked&&x.record.enviado)}}
     function recalc(){
       quote=null;preview.hidden=true;preview.value="";send.hidden=true;
       const credit=checks.reduce((n,x)=>n+(x.cb.checked?x.value:0),0);
       const debit=deductions.reduce((n,x)=>n+(x.cb.checked?x.value:0),0);
       total.textContent=(confirming?"Total a confirmar: ":"Líquido a pagar: ")+fmt.format((credit-debit)/100);
-      status.textContent=credit<=debit?"Selecione valores a receber superiores aos descontos.":"";
+      status.textContent=credit<=debit?"Selecione valores a receber superiores aos descontos.":!confirming&&selection().include_sent?"Atenção: incluiu conta já enviada. Confirme que ainda não foi paga.":"";
       calculate.disabled=!selection().ids.length||credit<=debit;
     }
     const calculate=valeButton(confirming?"Registrar pagamento":"Conferir mensagem",async()=>{
@@ -393,7 +394,8 @@
     },"nhf-btn");
     const send=valeButton("Gerar pagamento e marcar enviado",async()=>{
       if(valeBusy||!quote)return;
-      if(!await confirmVale("Registrar envio das contas selecionadas e reservar os descontos? O pagamento ainda não será marcado como pago."))return;
+      const warning=selection().include_sent?"Há contas já enviadas. Confirme que ainda NÃO foram pagas e que a nova mensagem substitui a solicitação anterior. ":"";
+      if(!await confirmVale(warning+"Registrar envio das contas selecionadas e reservar os descontos? O pagamento ainda não será marcado como pago."))return;
       valeBusy=true;send.disabled=true;calculate.disabled=true;
       try{
         const result=await paymentApi(person,"send",{...selection(),message:quote.message});
@@ -413,7 +415,11 @@
     });
     send.hidden=true;copy.hidden=true;
     body.append(e("strong","","Créditos"),e("p","nhf-muted",confirming?"Marque somente as contas cujo pagamento já foi realizado.":"Valores líquidos cadastrados no Contas. Vales anteriormente abatidos não serão descontados novamente."));
-    for(const a of credits)item(checks,a,(a.competencia?"Holerite · "+monthLabel(a.competencia):a.referencia||a.documento||"Conta")+" · Venc. "+safeDate(a.vencimento),a.valor,true);
+    for(const a of credits){
+      const locked=!confirming&&grouped.has(a.id);
+      const suffix=locked?" · Já agrupado":a.enviado?" · Já enviado (em aberto)":"";
+      item(checks,a,(a.competencia?"Holerite · "+monthLabel(a.competencia):a.referencia||a.documento||"Conta")+" · Venc. "+safeDate(a.vencimento)+suffix,a.valor,confirming||(!a.enviado&&!locked),locked);
+    }
     if(!credits.length)body.append(e("p","nhf-muted","Nenhum lançamento disponível para esta operação."));
     if(vales.length){
       body.append(e("strong","","Descontos — selecione as parcelas"));
@@ -466,7 +472,7 @@
       const controls=e("div","nhf-vale-actions");
       controls.append(valeButton("+ Adicionar vale",()=>addVale(person.id)),valeButton("Gerenciar vales ("+Number(person.quantidade_vales||0)+")",()=>manageVales(person)));
       if(person.id>0){
-        if([...balance.holerites,...balance.contas].some(a=>!a.enviado))
+        if([...balance.holerites,...balance.contas].some(a=>!(person.pagamentos_gerados||[]).some(b=>b.ids.includes(a.id))))
           controls.append(valeButton("Gerar pagamento",()=>paymentDialog(person),"nhf-btn"));
         if([...balance.holerites,...balance.contas].some(a=>a.enviado))
           controls.append(valeButton("Confirmar pagamento",()=>paymentDialog(person,true),"nhf-btn"));
