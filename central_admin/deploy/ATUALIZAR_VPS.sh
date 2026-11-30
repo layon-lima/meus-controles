@@ -153,7 +153,18 @@ try:
 except BridgeError:
     pass
 else:
-    raise AssertionError("Conta enviada entrou novamente no pagamento")
+    raise AssertionError("Conta enviada entrou sem confirmação")
+q=_payment_quote(person,{"ids":[1,2],"vales":[],"include_sent":True})
+assert q["net"]=="5224.50"
+assert q["accounts"][0]["already_sent"] is True
+assert q["accounts"][1]["already_sent"] is False
+person["pagamentos_gerados"]=[{"ids":[1]}]
+try:
+    _payment_quote(person,{"ids":[1,2],"vales":[],"include_sent":True})
+except BridgeError:
+    pass
+else:
+    raise AssertionError("Conta já agrupada foi repetida")
 print("OK: cálculo e seleção de pagamento de funcionário.")
 PY
 ) || fail "Teste de pagamento de funcionario falhou."
