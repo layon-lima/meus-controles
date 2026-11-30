@@ -262,6 +262,11 @@ def proxy(handler):
                 "Sessão não autorizada. Abra a Central a partir do navegador pareado."})
         return True
     backend, module, target_path = target
+    # Internal financial endpoint is invoked only after the Central validates
+    # the employee, selected credits and reservations in its journal.
+    if backend=="contas" and target_path=="/api/staff/payment-send":
+        handler.respond(403, {"ok":False,"erro":"Use Gerar pagamento na ficha de Funcionários."})
+        return True
     prefix = "/central/modules/" + module
     method = handler.command
     origin = handler.headers.get("Origin", "")
