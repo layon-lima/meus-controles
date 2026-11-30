@@ -202,7 +202,7 @@ def dashboard(month=None):
         account_ids={a["id"] for a in person["holerites"]+person["outras_contas"]}
         person["pagamentos_gerados"]=[{"operation":b["operation"],"status":b["status"],"message":b["message"],
             "ids":[x["id"] for x in json.loads(b["payload"])["accounts"]]}
-            for b in batches if b["employee_id"]==eid and any(x["id"] in account_ids and not accounts_by_id[x["id"]]["paga"] for x in json.loads(b["payload"])["accounts"] if x["id"] in accounts_by_id)]
+            for b in batches if b["employee_id"]==eid and (b["status"]=="pending" or any(x["id"] in account_ids and not accounts_by_id[x["id"]]["paga"] for x in json.loads(b["payload"])["accounts"] if x["id"] in accounts_by_id))]
         for account_id in account_ids:
             for d in journal_by_account.get(account_id,[]):
                 person["descontos"].append({
@@ -629,7 +629,9 @@ def _payment_quote(person,payload):
         return "R$ "+format(amount(x),",.2f").replace(",","@").replace(".",",").replace("@",".")
     lines=["PAGAMENTO — "+person["nome"],"TOTAL: "+brl(credit-debit),""]
     for a in accounts:
-        title=("Holerite "+a["competencia"][5:7]+"/"+a["competencia"][:4] if a["competencia"] else
+        label=bridge.name_key(str(a.get("referencia") or "")+" "+str(a.get("observacoes") or ""))
+        kind="13º salário" if ("DECIMO" in label or "13º" in label or "13°" in label) else "Holerite"
+        title=(kind+" "+a["competencia"][5:7]+"/"+a["competencia"][:4] if a["competencia"] else
                a["referencia"] or a["documento"] or "Conta")
         if any(d["conta_id"]==a["id"] for d in person["descontos"]):title+=" (líquido anterior)"
         lines.append("+ "+brl(a["valor"])+" — "+title)
