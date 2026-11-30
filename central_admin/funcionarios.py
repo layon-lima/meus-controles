@@ -77,6 +77,10 @@ def read_contas():
           LEFT JOIN holerite_lancamentos h ON h.conta_id=c.id
           ORDER BY c.vencimento,c.id DESC
         """)]
+        if "staff_manual_accounts" in tables:
+            manual={int(r["account_id"]):int(r["employee_id"]) for r in con.execute("SELECT account_id,employee_id FROM staff_manual_accounts")}
+            for a in accounts:
+                a["manual_employee_id"]=manual.get(int(a["id"]))
     return employees,accounts
 
 
@@ -88,6 +92,10 @@ def dashboard(month=None):
         explicit=bridge.linked(con)
         links=bridge.unique_name_links(staff,employees,explicit)
         manual_links=account_links(con)
+        employment={int(r["employee_id"]):bool(r["active"]) for r in con.execute("SELECT employee_id,active FROM staff_employment")}
+        for a in accounts:
+            if a.get("manual_employee_id"):
+                manual_links[int(a["id"])]=int(a["manual_employee_id"])
         batches=[dict(r) for r in con.execute("SELECT * FROM staff_payment_batches ORDER BY created_at DESC")]
         grouped_accounts={int(r[0]) for r in con.execute("SELECT account_id FROM staff_payment_members")}
         discounts=[dict(r) for r in con.execute(
@@ -191,6 +199,8 @@ def dashboard(month=None):
 
     for person in rows.values():
         eid=person["id"]
+        person["ativo"]=employment.get(eid,all(employment.get(-v,True) for v in person["vales_ids"]))
+        person["sem_holerite"]=not bool(person["holerites"])
         holerites=[a for a in person["holerites"] if a["competencia"]==month]
         all_other=person["outras_contas"]
         # Outras contas sem competência de holerite não somem do painel:
@@ -357,6 +367,22 @@ def assign_account(payload):
                      f"funcionario={employee_id}")
         con.commit()
     return {"ok":True,"conta_id":account_id,"funcionario_id":employee_id}
+
+
+def staff_employment(payload):
+    try:eid=int(payload.get("funcionario_id"))
+    except (ValueError,TypeError):raise bridge.BridgeError("Funcionário inválido.") from None
+    active=payload.get("ativo")
+    if type(active) is not bool:raise bridge.BridgeError("Situação inválida.")
+    with bridge.LOCK,closing(bridge.journal()) as con:
+        person=next((p for p in dashboard()["funcionarios"] if p["id"]==eid),None)
+        if not person:raise bridge.BridgeError("Funcionário não localizado.")
+        con.execute("""INSERT INTO staff_employment(employee_id,active,changed_at)
+            VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(employee_id) DO UPDATE SET active=excluded.active,changed_at=CURRENT_TIMESTAMP""",
+            (eid,int(active)))
+        bridge.event(con,"funcionario_reativado" if active else "funcionario_desligado",detail=str(eid))
+        con.commit()
+    return {"ok":True,"ativo":active}
 
 
 def update_pix(payload):
@@ -583,7 +609,7 @@ def _contas_payment_request(route,payload):
 def _payment_person(eid):
     person=next((p for p in dashboard()["funcionarios"] if p["id"]==eid),None)
     if not person or eid<=0:
-        raise bridge.BridgeError("Funcionário sem cadastro no Contas.")
+        raise bridge.BridgeError("Cadastre a chave Pix do funcionário em Gerenciar Pix antes de gerar.")
     return person
 
 
@@ -597,7 +623,10 @@ def _payment_ids(raw,required=False):
 
 
 def _payment_quote(person,payload):
-    ids=_payment_ids(payload.get("ids"),True)
+    if person.get("ativo") is False:
+        raise bridge.BridgeError("Funcionário desligado. Reative o cadastro para gerar novo pagamento.")
+    manual=payload.get("manual_amount") not in (None,"")
+    ids=_payment_ids(payload.get("ids"),not manual)
     deductions=_payment_ids(payload.get("vales",[]))
     all_accounts={a["id"]:a for a in person["holerites"]+person["outras_contas"]}
     all_vales={v["id"]:v for v in person["parcelas"]}
@@ -616,6 +645,12 @@ def _payment_quote(person,payload):
     if not person["pix_cadastrado"]:
         raise bridge.BridgeError("Cadastre o Pix deste funcionário antes de gerar o pagamento.")
     accounts=[all_accounts[i] for i in ids]
+    if manual:
+        if person["holerites"] or ids or any(not a["paga"] for a in person["outras_contas"]):
+            raise bridge.BridgeError("Valor avulso permitido apenas sem holerite cadastrado e sem outro crédito em aberto.")
+        gross=bridge.dec(payload["manual_amount"])
+        if gross<=ZERO:raise bridge.BridgeError("Informe um valor positivo.")
+        accounts=[{"id":0,"valor":serial(gross),"enviado":False,"competencia":"","referencia":"Pagamento avulso"}]
     vales=[all_vales[i] for i in deductions]
     credit=sum((amount(a["valor"]) for a in accounts),ZERO)
     debit=sum((amount(v["saldo_a_descontar"]) for v in vales),ZERO)
@@ -766,6 +801,14 @@ def staff_payment(payload):
             if payload.get("message")!=plan["message"]:
                 raise bridge.BridgeError("Valores ou Pix foram alterados. Gere uma nova conferência.")
             operation=secrets.token_hex(16)
+            if plan["accounts"][0]["id"]==0:
+                # Cria crédito real em aberto antes de reservar os vales. Em falha,
+                # o crédito fica visível e impede outro avulso até a confirmação.
+                result=_contas_payment_request("/api/staff/manual-credit",{"operation":operation,"employee_id":eid,
+                    "amount":plan["accounts"][0]["before"],"due":date.today().isoformat()})
+                aid=bridge.positive_id(result.get("id"))
+                plan["accounts"][0]["id"]=aid
+                for d in plan["allocations"]:d["account_id"]=aid
             con.execute("BEGIN IMMEDIATE")
             con.execute("INSERT INTO staff_payment_batches(operation,employee_id,payload,message) VALUES(?,?,?,?)",
                         (operation,eid,json.dumps(plan,ensure_ascii=False),plan["message"]))
@@ -822,6 +865,8 @@ def handle(handler):
             result=vale_action(bridge.read_body(handler))
         elif handler.command=="POST" and path=="/api/funcionarios/pagamento":
             result=staff_payment(bridge.read_body(handler))
+        elif handler.command=="POST" and path=="/api/funcionarios/situacao":
+            result=staff_employment(bridge.read_body(handler))
         elif handler.command=="POST" and path=="/api/funcionarios/pix":
             result=update_pix(bridge.read_body(handler))
         elif handler.command=="POST" and path=="/api/funcionarios/vincular-conta":
