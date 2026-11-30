@@ -264,7 +264,7 @@ def proxy(handler):
     backend, module, target_path = target
     # Internal financial endpoint is invoked only after the Central validates
     # the employee, selected credits and reservations in its journal.
-    if backend=="contas" and target_path in ("/api/staff/payment-send","/api/staff/restore-legacy-discount"):
+    if backend=="contas" and target_path in ("/api/staff/payment-send","/api/staff/restore-legacy-discount","/api/staff/manual-credit"):
         handler.respond(403, {"ok":False,"erro":"Use Gerar pagamento na ficha de Funcionários."})
         return True
     prefix = "/central/modules/" + module
