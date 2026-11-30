@@ -39,13 +39,14 @@
     const match=String(value||"").match(/^(\d{4})-(\d{2})$/);
     return match?match[2]+"/"+match[1]:"—";
   }
+  const scheduledOrder=(a,b)=>String(a.competencia||a.due_month||"9999-99").localeCompare(String(b.competencia||b.due_month||"9999-99"))||Number(a.id)-Number(b.id);
   function openAmounts(person){
     // Não incluir contas, holerites ou vales quitados nos saldos em aberto.
     // Os descontos reservados já estão no líquido do holerite e não
     // podem ser somados novamente a "Vales a descontar".
     const holerites=(person.holerites||[]).filter(a=>!a.paga&&number(a.valor)>0);
     const contas=(person.outras_contas||[]).filter(a=>!a.paga&&number(a.valor)>0);
-    const vales=(person.parcelas||[]).filter(v=>number(v.saldo_a_descontar)>0);
+    const vales=(person.parcelas||[]).filter(v=>number(v.saldo_a_descontar)>0).sort(scheduledOrder);
     const pagar=[...holerites,...contas].reduce((s,a)=>s+number(a.valor),0);
     const descontar=vales.reduce((s,v)=>s+number(v.saldo_a_descontar),0);
     return {holerites,contas,vales,pagar,descontar};
@@ -327,7 +328,7 @@
             const m=field(form,"Competência da quitação","month","month",currentMonth());return ()=>({month:m.value});
           })));
           section.append(actions);
-          for(const i of debt.installments){
+          for(const i of debt.installments.slice().sort(scheduledOrder)){
             const line=e("div","nhf-vale-installment");
             const available=Math.max(0,number(i.remaining)-number(i.reservado));
             line.append(e("span","","Parcela "+i.installment_number+" · "+monthLabel(i.due_month)+" · "+br(i.amount)+" · Saldo "+br(i.remaining)+(number(i.reservado)?" · Reservado "+br(i.reservado):"")));
