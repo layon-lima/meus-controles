@@ -165,7 +165,16 @@ except BridgeError:
     pass
 else:
     raise AssertionError("Conta já agrupada foi repetida")
-print("OK: cálculo e seleção de pagamento de funcionário.")
+manual={"nome":"FUNCIONARIO AVULSO","ativo":True,"pix_cadastrado":True,"chave_pix":"pix-teste",
+    "holerites":[],"outras_contas":[],"descontos":[],"parcelas":person["parcelas"]}
+q=_payment_quote(manual,{"ids":[],"manual_amount":"2000.00","vales":[3]})
+assert q["net"]=="1000.00" and q["accounts"][0]["id"]==0 and q["allocations"][0]["amount"]=="1000.00"
+assert "Pagamento avulso" in q["message"]
+for invalid in [{**manual,"ativo":False},{**manual,"holerites":person["holerites"]}]:
+    try:_payment_quote(invalid,{"ids":[],"manual_amount":"2000.00","vales":[3]})
+    except BridgeError:pass
+    else:raise AssertionError("Pagamento avulso indevido")
+print("OK: cálculo e seleção de pagamento de funcionário, inclusive avulso.")
 PY
 ) || fail "Teste de pagamento de funcionario falhou."
 docker compose -f "$COMPOSE" config --quiet || fail "Docker Compose invalido."
