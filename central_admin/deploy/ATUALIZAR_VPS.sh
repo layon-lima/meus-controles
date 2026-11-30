@@ -133,6 +133,30 @@ if command -v node >/dev/null 2>&1; then
   node --check "$APP/static/funcionarios.js"
   node --check "$APP/static/holerites_vales.js"
 fi
+# Fixture fictícia, sem acesso aos bancos financeiros.
+(cd "$(dirname "$APP")" && python3 - <<'PY'
+from central_admin.funcionarios import _payment_quote
+from central_admin.vales_holerites import BridgeError
+person={"nome":"FUNCIONARIO TESTE","pix_cadastrado":True,"chave_pix":"pix-teste",
+    "holerites":[{"id":1,"valor":"2215.50","competencia":"2026-11","paga":False,"enviado":False},
+                 {"id":2,"valor":"3009.00","competencia":"2026-11","paga":False,"enviado":False}],
+    "outras_contas":[],"descontos":[],
+    "parcelas":[{"id":3,"saldo_a_descontar":"1000.00","control_id":1,"competencia":"2026-12","titulo":"Vale","parcela":2}]}
+q=_payment_quote(person,{"ids":[1,2],"vales":[3]})
+assert q["net"]=="4224.50",q
+assert q["accounts"][0]["after"]=="1215.50",q
+assert q["message"].endswith("PIX: pix-teste")
+assert q["allocations"][0]["amount"]=="1000.00"
+person["holerites"][0]["enviado"]=True
+try:
+    _payment_quote(person,{"ids":[1,2],"vales":[3]})
+except BridgeError:
+    pass
+else:
+    raise AssertionError("Conta enviada entrou novamente no pagamento")
+print("OK: cálculo e seleção de pagamento de funcionário.")
+PY
+) || fail "Teste de pagamento de funcionario falhou."
 docker compose -f "$COMPOSE" config --quiet || fail "Docker Compose invalido."
 
 log "Reconstruindo somente o container do painel..."
