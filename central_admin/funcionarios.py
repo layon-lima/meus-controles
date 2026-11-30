@@ -273,7 +273,7 @@ def dashboard(month=None):
         # mesmo quando não pertencem à competência selecionada.
         person["holerites"].sort(key=lambda a:(a["competencia"],a["id"]),reverse=True)
         person["outras_contas"].sort(key=lambda a:(a["paga"],a["vencimento"],a["id"]))
-        person["parcelas"].sort(key=lambda a:(a["competencia"],a["id"]),reverse=True)
+        person["parcelas"].sort(key=lambda a:(a["competencia"],a["id"]))
     # Não há mais uma fila de pareamento manual: todos os perfis de Vales
     # estão nos cards da Central, com seus saldos e competências.
     # Vínculos ambíguos permanecem em cadastros virtuais separados.
