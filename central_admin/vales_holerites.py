@@ -367,7 +367,21 @@ def journal():
         details TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS staff_payment_batches(
+        operation TEXT PRIMARY KEY, employee_id INTEGER NOT NULL,
+        payload TEXT NOT NULL, message TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS staff_payment_members(
+        account_id INTEGER PRIMARY KEY, operation TEXT NOT NULL)""")
     return conn
+
+
+def staff_operation_applied(operation):
+    with closing(sqlite_accounts()) as conn:
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='staff_payment_operations' AND type='table'").fetchone():
+            return False
+        return bool(conn.execute("SELECT 1 FROM staff_payment_operations WHERE operation=?", (operation,)).fetchone())
 
 
 def event(con, title, account_id=None, installment_id=None, detail=""):
@@ -676,6 +690,9 @@ def settle_account(account_id):
         return {"ok":True,"status":"aguardando_pagamento","account_id":account_id}
     settled=0;errors=[]
     with LOCK,closing(journal()) as con:
+        member=con.execute("SELECT operation FROM staff_payment_members WHERE account_id=?", (account_id,)).fetchone()
+        if member and not staff_operation_applied(member["operation"]):
+            return {"ok":False,"status":"envio_em_conferencia","account_id":account_id}
         plans=[dict(r) for r in con.execute(
             "SELECT * FROM discounts WHERE account_id=? AND status IN ('reserved','error') ORDER BY id",
             (account_id,))]
