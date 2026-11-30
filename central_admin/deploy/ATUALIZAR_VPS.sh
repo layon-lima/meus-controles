@@ -169,7 +169,7 @@ manual={"nome":"FUNCIONARIO AVULSO","ativo":True,"pix_cadastrado":True,"chave_pi
     "holerites":[],"outras_contas":[],"descontos":[],"parcelas":person["parcelas"]}
 q=_payment_quote(manual,{"ids":[],"manual_amount":"2000.00","vales":[3]})
 assert q["net"]=="1000.00" and q["accounts"][0]["id"]==0 and q["allocations"][0]["amount"]=="1000.00"
-assert "Pagamento avulso" in q["message"]
+assert "Pagamento mês de " in q["message"] and "Pagamento avulso" not in q["message"]
 for invalid in [{**manual,"ativo":False},{**manual,"holerites":person["holerites"]}]:
     try:_payment_quote(invalid,{"ids":[],"manual_amount":"2000.00","vales":[3]})
     except BridgeError:pass
