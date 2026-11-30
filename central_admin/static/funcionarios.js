@@ -16,6 +16,10 @@
   const br=value=>fmt.format(number(value));
   const norm=value=>String(value||"").normalize("NFD")
     .replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").trim();
+  // Padronização apenas visual, sem mudar nomes, IDs ou vínculos no banco.
+  const displayName=value=>String(value||"").trim().toLocaleUpperCase("pt-BR");
+  const nameCollator=new Intl.Collator("pt-BR",{sensitivity:"base"});
+  const alphabetical=(a,b)=>nameCollator.compare(displayName(a.nome),displayName(b.nome))||Number(a.id)-Number(b.id);
   function e(tag,cls,text){
     const element=document.createElement(tag);
     if(cls)element.className=cls;
@@ -224,8 +228,8 @@
     const select=e("select",""),wrap=e("label","nhf-vale-field");
     select.required=true;select.name="funcionario_id";
     const none=e("option","","Selecione o funcionário");none.value="";select.append(none);
-    for(const person of state.data.funcionarios.slice().sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"))){
-      const opt=e("option","",person.nome);opt.value=String(person.id);select.append(opt);
+    for(const person of state.data.funcionarios.slice().sort(alphabetical)){
+      const opt=e("option","",displayName(person.nome));opt.value=String(person.id);select.append(opt);
     }
     if(preselected)select.value=String(preselected);
     wrap.append(e("span","","Funcionário"),select);form.append(wrap);
@@ -264,7 +268,7 @@
     return window.NHConfirm?.ask?await window.NHConfirm.ask(message,"Confirmar operação"):window.confirm(message);
   }
   async function manageVales(person){
-    const {dialog,body}=valeDialog("Vales · "+person.nome);
+    const {dialog,body}=valeDialog("Vales · "+displayName(person.nome));
     body.append(e("p","nhf-muted","Consultando lançamentos…"));
     try{
       const data=await valeApi(null,person.id);if(!dialog.open)return;
@@ -344,7 +348,7 @@
     return new Date().toLocaleDateString("sv-SE",{timeZone:"America/Sao_Paulo"});
   }
   function paymentDialog(person,confirming=false){
-    const {dialog,body}=valeDialog((confirming?"Confirmar pagamento — ":"Gerar pagamento — ")+person.nome);
+    const {dialog,body}=valeDialog((confirming?"Confirmar pagamento — ":"Gerar pagamento — ")+displayName(person.nome));
     const open=openAmounts(person), grouped=new Set((person.pagamentos_gerados||[]).flatMap(b=>b.ids));
     const credits=[...open.holerites,...open.contas].filter(a=>!confirming||a.enviado);
     const vales=confirming?[]:open.vales;
@@ -430,7 +434,7 @@
     body.append(total,status,preview,buttons);recalc();
   }
   function openGeneratedPayment(person,batch){
-    const {dialog,body}=valeDialog("Pagamento gerado — "+person.nome);
+    const {dialog,body}=valeDialog("Pagamento gerado — "+displayName(person.nome));
     const message=e("textarea","nhf-payment-message");message.readOnly=true;message.rows=10;message.value=batch.message;
     const status=e("p","nhf-muted",batch.status==="pending"?"Envio pendente de confirmação. Retome a operação existente.":"Mensagem do pagamento enviado.");
     const controls=e("div","nhf-vale-actions");
@@ -453,7 +457,7 @@
     header.type="button";header.setAttribute("aria-expanded","false");
     const who=e("span","nhf-person"),avatar=e("span","nhf-avatar",initials(person.nome));
     const copy=e("span","nhf-person-text");
-    copy.append(e("strong","",person.nome));
+    copy.append(e("strong","",displayName(person.nome)));
     who.append(avatar,copy);header.append(who);
     function stat(title,value,kind){
       const cell=e("span","nhf-stat "+kind);
@@ -535,13 +539,13 @@
     const list=$("pixList");
     list.replaceChildren();
     const people=(state.data?.funcionarios||[]).filter(p=>Number(p.id)>0)
-      .sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"));
+      .sort(alphabetical);
     for(const person of people){
-      const row=e("div","nhf-pix-row"),name=e("strong","",person.nome);
+      const row=e("div","nhf-pix-row"),name=e("strong","",displayName(person.nome));
       const input=e("input","nhf-pix-input");
       input.type="password";input.value=person.chave_pix||"";input.readOnly=true;
       input.maxLength=150;input.autocomplete="off";
-      input.setAttribute("aria-label","Chave Pix de "+person.nome);
+      input.setAttribute("aria-label","Chave Pix de "+displayName(person.nome));
       const actions=e("div","nhf-pix-actions");
       const button=label=>{const b=e("button","nhf-mini",label);b.type="button";return b;};
       const show=button("Mostrar"),copy=button("Copiar"),edit=button(input.value?"Editar":"Cadastrar");
@@ -601,11 +605,7 @@
     renderPix();
     state.cards.clear();
     const list=$("staffList");list.replaceChildren();
-    const people=data.funcionarios.slice().sort((a,b)=>{
-      const first=openAmounts(a),second=openAmounts(b);
-      return (second.pagar+second.descontar)-(first.pagar+first.descontar)||
-        a.nome.localeCompare(b.nome,"pt-BR");
-    });
+    const people=data.funcionarios.slice().sort(alphabetical);
     let pendingPeople=0,totalPay=0,totalVale=0;
     for(const person of people){
       const open=openAmounts(person);
