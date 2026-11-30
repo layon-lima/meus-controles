@@ -16,6 +16,7 @@ import re
 import sqlite3
 import http.client
 import json
+import secrets
 
 from . import access
 from . import vales_holerites as bridge
@@ -64,7 +65,7 @@ def read_contas():
             "SELECT id,nome,chave_pix FROM holerite_funcionarios ORDER BY nome COLLATE NOCASE")]
         accounts=[dict(r) for r in con.execute("""
           SELECT c.id,c.fornecedor,c.documento,c.referencia,c.observacoes,
-                 c.valor,c.vencimento,h.funcionario_id,h.competencia,
+                 c.valor,c.vencimento,c.enviado_pagamento_em,h.funcionario_id,h.competencia,
                  CASE WHEN EXISTS(
                     SELECT 1 FROM pagamentos p
                     WHERE p.conta_id=c.id AND p.data_pagamento IS NOT NULL
@@ -87,6 +88,7 @@ def dashboard(month=None):
         explicit=bridge.linked(con)
         links=bridge.unique_name_links(staff,employees,explicit)
         manual_links=account_links(con)
+        batches=[dict(r) for r in con.execute("SELECT * FROM staff_payment_batches ORDER BY created_at DESC")]
         discounts=[dict(r) for r in con.execute(
             """SELECT account_id,vale_installment_id,competence,original_amount,
                       amount,status,vale_payment_id,last_error
@@ -153,6 +155,7 @@ def dashboard(month=None):
           "competencia":str(a.get("competencia") or ""),
           "valor":serial(amount(a["valor"])),
           "paga":bool(a["paga"]),
+          "enviado":bool(str(a.get("enviado_pagamento_em") or "").strip()),
           "data_pagamento":str(a.get("data_pagamento") or ""),
           "origem_vinculo":"holerite" if employee_id else "confirmado",
         }
@@ -196,7 +199,10 @@ def dashboard(month=None):
         paid_month=sum(1 for a in holerites if a["paga"])
         total_payroll_month+=len(holerites)
         total_paid_month+=paid_month
-        account_ids={a["id"] for a in person["holerites"]}
+        account_ids={a["id"] for a in person["holerites"]+person["outras_contas"]}
+        person["pagamentos_gerados"]=[{"operation":b["operation"],"status":b["status"],"message":b["message"],
+            "ids":[x["id"] for x in json.loads(b["payload"])["accounts"]]}
+            for b in batches if b["employee_id"]==eid and any(x["id"] in account_ids and not accounts_by_id[x["id"]]["paga"] for x in json.loads(b["payload"])["accounts"] if x["id"] in accounts_by_id)]
         for account_id in account_ids:
             for d in journal_by_account.get(account_id,[]):
                 person["descontos"].append({
@@ -540,6 +546,176 @@ def vale_action(payload):
         return {"ok":True,"funcionario_id":eid}
 
 
+class PaymentRejected(bridge.BridgeError):
+    pass
+
+
+def _contas_payment_request(route,payload):
+    from .operations_gateway import _upstream,_requested_origin
+    host,port=_upstream("contas")
+    origin=_requested_origin("contas")
+    headers={"Host":urlsplit(origin).netloc,"Accept-Encoding":"identity"}
+    conn=http.client.HTTPConnection(host,port,timeout=30)
+    try:
+        conn.request("GET","/?desktop=1",headers=headers)
+        res=conn.getresponse()
+        html=res.read(4_000_000).decode("utf-8")
+        match=re.search(r'window\.__CONTAS_TOKEN__\s*=\s*("(?:[^"\\]|\\.)*")\s*;',html)
+        if res.status!=200 or not match:
+            raise bridge.BridgeError("Sessão do Contas indisponível. Tente novamente.")
+        headers.update({"X-Local-Token":json.loads(match.group(1)),"Origin":origin,"Content-Type":"application/json"})
+        conn.request("POST",route,body=json.dumps(payload).encode(),headers=headers)
+        res=conn.getresponse()
+        result=json.loads(res.read(2_000_000))
+        if 400<=res.status<500 and result.get("error"):
+            raise PaymentRejected(result["error"])
+        if res.status!=200 or not result.get("ok"):
+            raise bridge.BridgeError("O Contas não confirmou a operação. Confira antes de repetir.")
+        return result
+    finally:
+        conn.close()
+
+
+def _payment_person(eid):
+    person=next((p for p in dashboard()["funcionarios"] if p["id"]==eid),None)
+    if not person or eid<=0:
+        raise bridge.BridgeError("Funcionário sem cadastro no Contas.")
+    return person
+
+
+def _payment_ids(raw,required=False):
+    if not isinstance(raw,list) or len(raw)>200 or (required and not raw):
+        raise bridge.BridgeError("Seleção de lançamentos inválida.")
+    ids=[bridge.positive_id(x) for x in raw]
+    if len(set(ids))!=len(ids):
+        raise bridge.BridgeError("Lançamento repetido.")
+    return ids
+
+
+def _payment_quote(person,payload):
+    ids=_payment_ids(payload.get("ids"),True)
+    deductions=_payment_ids(payload.get("vales",[]))
+    all_accounts={a["id"]:a for a in person["holerites"]+person["outras_contas"]}
+    all_vales={v["id"]:v for v in person["parcelas"]}
+    if any(i not in all_accounts or all_accounts[i]["paga"] or all_accounts[i]["enviado"] for i in ids):
+        raise bridge.BridgeError("Há contas já pagas, enviadas ou de outro funcionário. Atualize o painel.")
+    if any(i not in all_vales or amount(all_vales[i]["saldo_a_descontar"])<=ZERO for i in deductions):
+        raise bridge.BridgeError("Há parcelas indisponíveis. Atualize o painel.")
+    if not person["pix_cadastrado"]:
+        raise bridge.BridgeError("Cadastre o Pix deste funcionário antes de gerar o pagamento.")
+    accounts=[all_accounts[i] for i in ids]
+    vales=[all_vales[i] for i in deductions]
+    credit=sum((amount(a["valor"]) for a in accounts),ZERO)
+    debit=sum((amount(v["saldo_a_descontar"]) for v in vales),ZERO)
+    if credit-debit< CENT*len(accounts):
+        raise bridge.BridgeError("Os descontos devem deixar saldo positivo em cada conta selecionada.")
+    existing={(d["conta_id"],d["parcela_id"]) for d in person["descontos"]}
+    prepared=[{"id":a["id"],"before":a["valor"],"after":a["valor"]} for a in accounts]
+    allocations=[]
+    for v in vales:
+        remaining=amount(v["saldo_a_descontar"])
+        for a in prepared:
+            if (a["id"],v["id"]) in existing:continue
+            applied=min(remaining,amount(a["after"])-CENT)
+            if applied<=ZERO:continue
+            a["after"]=serial(amount(a["after"])-applied)
+            allocations.append({"account_id":a["id"],"installment_id":v["id"],"control_id":v["control_id"],
+                "competence":v["competencia"],"original":a["before"],"amount":serial(applied)})
+            remaining-=applied
+            if remaining==ZERO:break
+        if remaining:
+            raise bridge.BridgeError("Não foi possível distribuir os descontos sem repetir uma parcela já vinculada.")
+    def brl(x):
+        return "R$ "+format(amount(x),",.2f").replace(",","@").replace(".",",").replace("@",".")
+    lines=["PAGAMENTO — "+person["nome"],"TOTAL: "+brl(credit-debit),""]
+    for a in accounts:
+        title=("Holerite "+a["competencia"][5:7]+"/"+a["competencia"][:4] if a["competencia"] else
+               a["referencia"] or a["documento"] or "Conta")
+        if any(d["conta_id"]==a["id"] for d in person["descontos"]):title+=" (líquido anterior)"
+        lines.append("+ "+brl(a["valor"])+" — "+title)
+    for v in vales:
+        lines.append("- "+brl(v["saldo_a_descontar"])+" — "+v["titulo"]+" · parcela "+str(v["parcela"])+" · "+v["competencia"][5:7]+"/"+v["competencia"][:4])
+    lines.extend(["","","PIX: "+person["chave_pix"]])
+    return {"accounts":prepared,"allocations":allocations,"credit":serial(credit),"debit":serial(debit),
+        "net":serial(credit-debit),"message":"\n".join(lines)}
+
+
+def _resume_payment(con,batch):
+    operation=batch["operation"]
+    plan=json.loads(batch["payload"])
+    try:
+        if not bridge.staff_operation_applied(operation):
+            _contas_payment_request("/api/staff/payment-send",{"operation":operation,"accounts":plan["accounts"]})
+        if not bridge.staff_operation_applied(operation):
+            raise bridge.BridgeError("Envio ainda não confirmado. Use Retomar envio, sem gerar outro pagamento.")
+    except PaymentRejected:
+        # Only a definitive rejection with no committed operation frees the reservation.
+        if not bridge.staff_operation_applied(operation):
+            con.execute("BEGIN IMMEDIATE")
+            for d in plan["allocations"]:
+                con.execute("DELETE FROM discounts WHERE account_id=? AND vale_installment_id=? AND status='reserved'",
+                            (d["account_id"],d["installment_id"]))
+            con.execute("DELETE FROM staff_payment_members WHERE operation=?", (operation,))
+            con.execute("DELETE FROM staff_payment_batches WHERE operation=?", (operation,))
+            con.commit()
+            raise
+    except Exception as exc:
+        raise bridge.BridgeError("Envio não confirmado. Retome o envio salvo; não gere outro pagamento.") from exc
+    con.execute("UPDATE staff_payment_batches SET status='sent' WHERE operation=?", (operation,))
+    return {"ok":True,"operation":operation,"message":batch["message"],"net":plan["net"]}
+
+
+def staff_payment(payload):
+    eid=bridge.positive_id(payload.get("funcionario_id"))
+    action=payload.get("action")
+    with bridge.LOCK,closing(bridge.journal()) as con:
+        if action=="resume":
+            batch=con.execute("SELECT * FROM staff_payment_batches WHERE operation=? AND employee_id=?",
+                              (str(payload.get("operation") or ""),eid)).fetchone()
+            if not batch:raise bridge.BridgeError("Envio não encontrado.")
+            return _resume_payment(con,dict(batch))
+        person=_payment_person(eid)
+        if action=="quote":
+            return {"ok":True,**_payment_quote(person,payload)}
+        if action=="send":
+            if any(b["status"]=="pending" for b in person["pagamentos_gerados"]):
+                raise bridge.BridgeError("Retome o envio pendente antes de gerar outro.")
+            plan=_payment_quote(person,payload)
+            if payload.get("message")!=plan["message"]:
+                raise bridge.BridgeError("Valores ou Pix foram alterados. Gere uma nova conferência.")
+            operation=secrets.token_hex(16)
+            con.execute("BEGIN IMMEDIATE")
+            con.execute("INSERT INTO staff_payment_batches(operation,employee_id,payload,message) VALUES(?,?,?,?)",
+                        (operation,eid,json.dumps(plan,ensure_ascii=False),plan["message"]))
+            for a in plan["accounts"]:
+                con.execute("INSERT INTO staff_payment_members(account_id,operation) VALUES(?,?)",(a["id"],operation))
+            for d in plan["allocations"]:
+                con.execute("""INSERT INTO discounts(account_id,vale_installment_id,control_id,employee_id,
+                     competence,original_amount,amount,status) VALUES(?,?,?,?,?,?,?,'reserved')""",
+                     (d["account_id"],d["installment_id"],d["control_id"],eid,d["competence"],d["original"],d["amount"]))
+            con.commit()
+            return _resume_payment(con,{"operation":operation,"payload":json.dumps(plan),"message":plan["message"]})
+        if action=="pay":
+            ids=_payment_ids(payload.get("ids"),True)
+            selected={a["id"]:a for a in person["holerites"]+person["outras_contas"]}
+            if any(i not in selected or not selected[i]["enviado"] for i in ids):
+                raise bridge.BridgeError("Selecione apenas contas enviadas deste funcionário.")
+            for i in ids:
+                member=con.execute("SELECT operation FROM staff_payment_members WHERE account_id=?", (i,)).fetchone()
+                if member and not bridge.staff_operation_applied(member["operation"]):
+                    raise bridge.BridgeError("Retome o envio pendente antes de confirmar o pagamento.")
+            pending=[i for i in ids if not selected[i]["paga"]]
+            result=_contas_payment_request("/api/batch/pay",{"ids":pending,"data_pagamento":payload.get("data_pagamento")}) if pending else {"paid":[],"errors":{}}
+            settled=[i for i in ids if bridge.read_account(i)["paga"]]
+            failures=[]
+            for i in settled:
+                try:
+                    if not bridge.settle_account(i).get("ok"):failures.append(i)
+                except Exception:failures.append(i)
+            return {"ok":True,"paid":settled,"errors":result.get("errors",{}),"vales_pendentes":failures}
+        raise bridge.BridgeError("Operação de pagamento inválida.")
+
+
 def handle(handler):
     uri=urlsplit(handler.path)
     path=uri.path
@@ -562,6 +738,8 @@ def handle(handler):
             result=vale_details(parse_qs(uri.query).get("funcionario_id",[""])[0])
         elif handler.command=="POST" and path=="/api/funcionarios/vales":
             result=vale_action(bridge.read_body(handler))
+        elif handler.command=="POST" and path=="/api/funcionarios/pagamento":
+            result=staff_payment(bridge.read_body(handler))
         elif handler.command=="POST" and path=="/api/funcionarios/pix":
             result=update_pix(bridge.read_body(handler))
         elif handler.command=="POST" and path=="/api/funcionarios/vincular-conta":
