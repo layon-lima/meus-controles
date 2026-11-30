@@ -185,7 +185,7 @@ for entry in 'api/resumo' \
     cp "$TMP/response" "$TMP/resumo.json"
   else
     if [[ "$entry" == 'modules/contas/' ]]; then
-      grep -Fq '/central/contas_batch.js?v=20261130fila1' "$TMP/response" \
+      grep -Fq '/central/contas_batch.js?v=20261130fila2' "$TMP/response" \
         || fail "Fila de Contas não foi incluída no módulo."
       grep -Fq '/central/contas_batch.css' "$TMP/response" \
         || fail "Estilo da fila de Contas não foi incluído."
@@ -664,6 +664,8 @@ grep -Fq 'window.addEventListener("drop",event=>' "$APP/static/contas_batch.js" 
   || fail "Importação por arrastar PDFs não foi instalada no nível da janela."
 grep -Fq 'api(MANIFEST_API)' "$APP/static/contas_batch.js" \
   || fail "Fila de Contas não consulta SHA-256 de PDFs cadastrados no R2."
+grep -Fq 'function discardDuplicate(message)' "$APP/static/contas_batch.js" || fail "Conferencia de duplicidade sequencial ausente."
+grep -Fq 'state.inventoryReady?Promise.resolve(null):loadInventory()' "$APP/static/contas_batch.js" || fail "Inventario unico por lote ausente."
 grep -Fq 'sha256(file)' "$APP/static/contas_batch.js" \
   || fail "Fila de Contas não deduplica os PDFs arrastados por conteúdo."
 grep -Fq 'duplicateByPayment(result.fields,state.existingRecords)' "$APP/static/contas_batch.js" \
