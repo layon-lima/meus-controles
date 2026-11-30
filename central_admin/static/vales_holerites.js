@@ -120,7 +120,13 @@
     if(!form?.isConnected||!model.box)return;
     const payroll=$("isHolerite")?.value==="sim";
     model.box.hidden=!payroll;
-    if(!payroll){resetDiscount();return}
+    if(!payroll){
+      // Conta comum nunca recebe o valor de um holerite ou o valor capturado
+      // antes de uma correção GPT. Só desfaz um desconto realmente aplicado.
+      if(field("nh_vales")?.value||field("valor")?.readOnly)resetDiscount();
+      else{model.quote=null;model.selected=new Set();}
+      return;
+    }
     if(!model.staff){
       notice("Consultando cadastros e vínculos…");
       try{model.staff=await req("funcionarios")}
@@ -187,7 +193,7 @@
     const reset=()=>{model.valeId=null;resetDiscount();refresh()};
     ["isHolerite","payrollEmployeePick","payrollCompetence"].forEach(id=>
       $(id)?.addEventListener("change",reset));
-    field("funcionario_nome")?.addEventListener("input",reset);
+    field("funcionario_nome")?.addEventListener("input",()=>{if($("isHolerite")?.value==="sim")reset();});
     field("valor")?.addEventListener("input",()=>{
       const pay=field("valor");
       if(!pay.readOnly){
