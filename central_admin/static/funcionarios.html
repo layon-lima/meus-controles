@@ -9,11 +9,11 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>Funcionários · Central Novo Horizonte</title>
-  <link rel="stylesheet" href="/central/funcionarios.css?v=20261130pagamento2">
+  <link rel="stylesheet" href="/central/funcionarios.css?v=20261130gear1">
   <link rel="stylesheet" href="/central/launcher.css?v=20261120g">
   <link rel="stylesheet" href="/central/horizon-theme.css?v=20261125detail3">
   <link rel="icon" type="image/svg+xml" href="/central/horizon-logo.svg?v=1">
-  <script defer src="/central/funcionarios.js?v=20261130mes1"></script>
+  <script defer src="/central/funcionarios.js?v=20261130gear1"></script>
   <script defer src="/central/launcher.js?v=20261124glass4"></script>
 </head>
 <body class="central-operational nh-scope-funcionarios">
@@ -34,10 +34,6 @@
           <h1>Funcionários</h1>
         </div>
       </section>
-      <nav class="nhf-view-tabs" aria-label="Áreas de funcionários">
-        <a id="staffTab" href="/central/modules/funcionarios/">Valores em aberto</a>
-        <a id="managePix" href="/central/modules/funcionarios/?view=pix">Gerenciar Pix</a>
-      </nav>
       <div id="staffView">
       <section class="nhf-kpis" aria-label="Resumo de valores em aberto">
         <div class="nhf-kpi"><span>Funcionários com valores em aberto</span><strong id="metricPeople">—</strong></div>
@@ -69,13 +65,6 @@
         </div>
       </section>
       </div>
-      <section id="pixPanel" class="nhf-detail-section nhf-pix-panel" aria-labelledby="pixTitle">
-        <div class="nhf-detail-heading">
-          <h2 id="pixTitle">Gerenciar Pix dos funcionários</h2>
-          <a id="closePix" class="nhf-mini" href="/central/modules/funcionarios/">Voltar aos saldos</a>
-        </div>
-        <div id="pixList" aria-live="polite"><p class="nhf-muted">Carregando chaves Pix…</p></div>
-      </section>
     </main>
     <div id="toast" class="nhf-toast" role="status" aria-live="polite" hidden></div>
   </div>
