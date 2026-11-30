@@ -450,7 +450,7 @@
       manualInput=field(body,"Valor a receber (R$)","amount","text","");
       manualInput.inputMode="decimal";manualInput.placeholder="0,00";
       manualInput.addEventListener("input",recalc);
-      body.append(e("p","nhf-muted","Pagamento avulso: não será criado holerite. Selecione os vales abaixo."));
+      body.append(e("p","nhf-muted","Pagamento do mês: selecione os vales abaixo."));
     }else if(!credits.length)body.append(e("p","nhf-muted","Nenhum lançamento disponível para esta operação."));
     if(vales.length){
       body.append(e("strong","","Descontos — selecione as parcelas"));
