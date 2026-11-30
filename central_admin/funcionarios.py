@@ -597,8 +597,13 @@ def _payment_quote(person,payload):
     deductions=_payment_ids(payload.get("vales",[]))
     all_accounts={a["id"]:a for a in person["holerites"]+person["outras_contas"]}
     all_vales={v["id"]:v for v in person["parcelas"]}
-    if any(i not in all_accounts or all_accounts[i]["paga"] or all_accounts[i]["enviado"] for i in ids):
-        raise bridge.BridgeError("Há contas já pagas, enviadas ou de outro funcionário. Atualize o painel.")
+    if any(i not in all_accounts or all_accounts[i]["paga"] for i in ids):
+        raise bridge.BridgeError("Há contas já pagas ou de outro funcionário. Atualize o painel.")
+    grouped={i for b in person.get("pagamentos_gerados",[]) for i in b["ids"]}
+    if grouped.intersection(ids):
+        raise bridge.BridgeError("Uma conta já pertence a pagamento agrupado. Consulte a mensagem enviada ou confirme o pagamento existente.")
+    if any(all_accounts[i]["enviado"] for i in ids) and payload.get("include_sent") is not True:
+        raise bridge.BridgeError("Confirme que as contas já enviadas ainda não foram pagas antes de incluí-las.")
     if any(i not in all_vales or amount(all_vales[i]["saldo_a_descontar"])<=ZERO for i in deductions):
         raise bridge.BridgeError("Há parcelas indisponíveis. Atualize o painel.")
     if not person["pix_cadastrado"]:
@@ -610,7 +615,7 @@ def _payment_quote(person,payload):
     if credit-debit< CENT*len(accounts):
         raise bridge.BridgeError("Os descontos devem deixar saldo positivo em cada conta selecionada.")
     existing={(d["conta_id"],d["parcela_id"]) for d in person["descontos"]}
-    prepared=[{"id":a["id"],"before":a["valor"],"after":a["valor"]} for a in accounts]
+    prepared=[{"id":a["id"],"before":a["valor"],"after":a["valor"],"already_sent":a["enviado"]} for a in accounts]
     allocations=[]
     for v in vales:
         remaining=amount(v["saldo_a_descontar"])
