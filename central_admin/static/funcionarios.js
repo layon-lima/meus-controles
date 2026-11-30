@@ -7,7 +7,7 @@
   if (!location.pathname.startsWith("/central/modules/funcionarios")) return;
   const $=id=>document.getElementById(id);
   const state={data:null,cards:new Map(),openId:null,loading:false,
-    filters:{q:"",status:"pending"}};
+    filters:{q:"",status:"active"}};
   const fmt=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"});
   const number=value=>{
     const n=Number(value);
@@ -229,7 +229,7 @@
     const select=e("select",""),wrap=e("label","nhf-vale-field");
     select.required=true;select.name="funcionario_id";
     const none=e("option","","Selecione o funcionário");none.value="";select.append(none);
-    for(const person of state.data.funcionarios.slice().sort(alphabetical)){
+    for(const person of state.data.funcionarios.filter(p=>p.ativo!==false).slice().sort(alphabetical)){
       const opt=e("option","",displayName(person.nome));opt.value=String(person.id);select.append(opt);
     }
     if(preselected)select.value=String(preselected);
@@ -370,6 +370,8 @@
     const credits=[...open.holerites,...open.contas].filter(a=>!confirming||a.enviado);
     const vales=confirming?[]:open.vales;
     const checks=[],deductions=[];
+    const manualAllowed=!confirming&&person.sem_holerite&&!credits.length;
+    let manualInput=null;
     const status=e("p","nhf-muted"),total=e("strong","nhf-payment-total"),preview=e("textarea","nhf-payment-message");
     preview.readOnly=true;preview.rows=9;preview.hidden=true;
     const buttons=e("div","nhf-vale-actions");
@@ -382,14 +384,16 @@
       cb.addEventListener("change",recalc);
       body.append(row);
     }
-    function selection(){return {ids:checks.filter(x=>x.cb.checked).map(x=>x.record.id),vales:deductions.filter(x=>x.cb.checked).map(x=>x.record.id),include_sent:checks.some(x=>x.cb.checked&&x.record.enviado)}}
+    function selection(){return {ids:checks.filter(x=>x.cb.checked).map(x=>x.record.id),vales:deductions.filter(x=>x.cb.checked).map(x=>x.record.id),include_sent:checks.some(x=>x.cb.checked&&x.record.enviado),...(manualInput?{manual_amount:manualInput.value.trim().replace(",",".")}:{})}}
     function recalc(){
       quote=null;preview.hidden=true;preview.value="";send.hidden=true;
-      const credit=checks.reduce((n,x)=>n+(x.cb.checked?x.value:0),0);
+      const manualValue=manualInput?Number(manualInput.value.replace(",",".")):0;
+      const manualCents=Number.isFinite(manualValue)&&manualValue>0?Math.round(manualValue*100):0;
+      const credit=checks.reduce((n,x)=>n+(x.cb.checked?x.value:0),0)+manualCents;
       const debit=deductions.reduce((n,x)=>n+(x.cb.checked?x.value:0),0);
       total.textContent=(confirming?"Total a confirmar: ":"Líquido a pagar: ")+fmt.format((credit-debit)/100);
       status.textContent=credit<=debit?"Selecione valores a receber superiores aos descontos.":!confirming&&selection().include_sent?"Atenção: incluiu conta já enviada. Confirme que ainda não foi paga.":"";
-      calculate.disabled=!selection().ids.length||credit<=debit;
+      calculate.disabled=(!selection().ids.length&&!manualCents)||credit<=debit;
     }
     const calculate=valeButton(confirming?"Registrar pagamento":"Conferir mensagem",async()=>{
       if(valeBusy)return;
@@ -424,6 +428,7 @@
         status.textContent="Enviado para pagamento no Contas. Copie a mensagem abaixo.";
         send.hidden=true;calculate.hidden=true;
         for(const x of [...checks,...deductions])x.cb.disabled=true;
+        if(manualInput)manualInput.disabled=true;
         copy.hidden=false;
         try{await navigator.clipboard.writeText(result.message);status.textContent="Enviado para pagamento e mensagem copiada.";}catch{}
         await refresh();
@@ -441,7 +446,12 @@
       const suffix=locked?" · Já agrupado":a.enviado?" · Já enviado (em aberto)":"";
       item(checks,a,(a.competencia?"Holerite · "+monthLabel(a.competencia):a.referencia||a.documento||"Conta")+" · Venc. "+safeDate(a.vencimento)+suffix,a.valor,confirming||(!a.enviado&&!locked),locked);
     }
-    if(!credits.length)body.append(e("p","nhf-muted","Nenhum lançamento disponível para esta operação."));
+    if(manualAllowed){
+      manualInput=field(body,"Valor a receber (R$)","amount","text","");
+      manualInput.inputMode="decimal";manualInput.placeholder="0,00";
+      manualInput.addEventListener("input",recalc);
+      body.append(e("p","nhf-muted","Pagamento avulso: não será criado holerite. Selecione os vales abaixo."));
+    }else if(!credits.length)body.append(e("p","nhf-muted","Nenhum lançamento disponível para esta operação."));
     if(vales.length){
       body.append(e("strong","","Descontos — selecione as parcelas"));
       for(const v of vales)item(deductions,v,(v.titulo||"Vale")+" · Parcela "+v.parcela+" · "+monthLabel(v.competencia),v.saldo_a_descontar,false);
@@ -465,6 +475,15 @@
     },"nhf-btn"));
     body.append(status,message,controls);
   }
+  async function changeEmployment(person){
+    const active=person.ativo===false;
+    if(!await confirmVale(active?"Reativar funcionário para novos pagamentos?":"Desligar funcionário? O histórico e as dívidas existentes serão preservados, mas novos pagamentos ficarão bloqueados."))return;
+    try{
+      const res=await fetch("/central/api/funcionarios/situacao",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({funcionario_id:person.id,ativo:active})});
+      const result=await res.json();if(!res.ok||!result.ok)throw new Error(result.erro||"Não foi possível alterar a situação.");
+      await refresh();pixFeedback(active?"Funcionário reativado.":"Funcionário desligado.");
+    }catch(err){pixFeedback(err.message,true);}
+  }
   function createStaffCard(person){
     const balance=openAmounts(person);
     const card=e("article","nhf-staff");
@@ -475,6 +494,8 @@
     const who=e("span","nhf-person"),avatar=e("span","nhf-avatar",initials(person.nome));
     const copy=e("span","nhf-person-text");
     copy.append(e("strong","",displayName(person.nome)));
+    if(person.ativo===false)copy.append(e("small","nhf-muted","Desligado"));
+    else if(person.sem_holerite)copy.append(e("small","nhf-muted","Sem holerite"));
     who.append(avatar,copy);header.append(who);
     function stat(title,value,kind){
       const cell=e("span","nhf-stat "+kind);
@@ -491,10 +512,11 @@
     const loadDetails=()=>{
       if(detail.dataset.loaded==="1")return;
       const controls=e("div","nhf-vale-actions");
-      controls.append(valeButton("+ Adicionar vale",()=>addVale(person.id)),valeButton("Gerenciar vales ("+Number(person.quantidade_vales||0)+")",()=>manageVales(person)));
+      if(person.ativo!==false)controls.append(valeButton("+ Adicionar vale",()=>addVale(person.id)));
+      controls.append(valeButton("Gerenciar vales ("+Number(person.quantidade_vales||0)+")",()=>manageVales(person)),valeButton(person.ativo===false?"Reativar funcionário":"Desligar funcionário",()=>changeEmployment(person)));
+      if(person.ativo!==false&&(person.sem_holerite||[...balance.holerites,...balance.contas].some(a=>!(person.pagamentos_gerados||[]).some(b=>b.ids.includes(a.id)))))
+        controls.append(valeButton("Gerar pagamento",()=>{if(!person.pix_cadastrado||person.id<0){pixFeedback("Cadastre a chave Pix na aba Gerenciar Pix antes de gerar o pagamento.",true);return;}paymentDialog(person);},"nhf-btn"));
       if(person.id>0){
-        if([...balance.holerites,...balance.contas].some(a=>!(person.pagamentos_gerados||[]).some(b=>b.ids.includes(a.id))))
-          controls.append(valeButton("Gerar pagamento",()=>paymentDialog(person),"nhf-btn"));
         if([...balance.holerites,...balance.contas].some(a=>a.enviado))
           controls.append(valeButton("Confirmar pagamento",()=>paymentDialog(person,true),"nhf-btn"));
         for(const batch of person.pagamentos_gerados||[])
@@ -533,8 +555,9 @@
       if(!card)continue;
       const amount=Number(card.dataset.pagar),vales=Number(card.dataset.vales);
       const matchName=!q||norm(person.nome).includes(q);
-      const matchStatus=status==="all"||
-        (status==="pending"&&(amount>0||vales>0))||
+      const active=person.ativo!==false;
+      const matchStatus=status==="all"||(status==="inactive"&&!active)||(status==="active"&&active)||
+        (status==="pending"&&active&&(amount>0||vales>0||person.sem_holerite))||
         (status==="payable"&&amount>0)||
         (status==="vales"&&vales>0)||
         (status==="paid"&&Number(card.dataset.paid)>0)||
@@ -555,7 +578,7 @@
   function renderPix(){
     const list=$("pixList");
     list.replaceChildren();
-    const people=(state.data?.funcionarios||[]).filter(p=>Number(p.id)>0)
+    const people=(state.data?.funcionarios||[]).filter(p=>p.ativo!==false)
       .sort(alphabetical);
     for(const person of people){
       const row=e("div","nhf-pix-row"),name=e("strong","",displayName(person.nome));
@@ -603,9 +626,11 @@
           });
           const result=await response.json();
           if(!response.ok||!result.ok)throw new Error(result.erro||"Não foi possível salvar o Pix.");
+          const promoted=Number(result.funcionario_id)!==Number(person.id);
           person.chave_pix=key;person.pix_cadastrado=!!key;reset();
           edit.textContent=key?"Editar":"Cadastrar";
           pixFeedback("Chave Pix atualizada.");
+          if(promoted){pixSaving=false;await refresh();}
         }catch(error){pixFeedback(error.message,true);}
         finally{pixSaving=false;save.disabled=cancel.disabled=false;}
       });
