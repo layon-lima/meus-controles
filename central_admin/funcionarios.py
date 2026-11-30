@@ -89,6 +89,7 @@ def dashboard(month=None):
         links=bridge.unique_name_links(staff,employees,explicit)
         manual_links=account_links(con)
         batches=[dict(r) for r in con.execute("SELECT * FROM staff_payment_batches ORDER BY created_at DESC")]
+        grouped_accounts={int(r[0]) for r in con.execute("SELECT account_id FROM staff_payment_members")}
         discounts=[dict(r) for r in con.execute(
             """SELECT account_id,vale_installment_id,competence,original_amount,
                       amount,status,vale_payment_id,last_error
@@ -213,6 +214,9 @@ def dashboard(month=None):
                    "original_holerite":serial(amount(d["original_amount"])),
                    "status":d["status"],"erro":str(d["last_error"] or ""),
                 })
+        person["reservas_antigas"]=[d for d in person["descontos"] if d["status"]=="reserved"
+            and d["conta_id"] not in grouped_accounts and d["conta_id"] in accounts_by_id
+            and not accounts_by_id[d["conta_id"]]["paga"]]
         reserved_by_installment=defaultdict(Decimal)
         for d in person["descontos"]:
             if d["status"] in ("reserved","error"):
@@ -672,9 +676,76 @@ def _resume_payment(con,batch):
     return {"ok":True,"operation":operation,"message":batch["message"],"net":plan["net"]}
 
 
+def release_legacy_discounts(employee_id=None, allow_sent=False):
+    """Release only legacy pre-payment reservations, with a durable audit."""
+    restored=[]; skipped=[]
+    with bridge.LOCK,closing(bridge.journal()) as con:
+        ids=[int(r[0]) for r in con.execute("""SELECT DISTINCT d.account_id FROM discounts d
+            LEFT JOIN staff_payment_members m ON m.account_id=d.account_id
+            WHERE m.account_id IS NULL AND d.status='reserved' AND d.vale_payment_id IS NULL
+            AND (? IS NULL OR d.employee_id=?) ORDER BY d.account_id""",(employee_id,employee_id))]
+        for aid in ids:
+            try:
+                rows=[dict(r) for r in con.execute("SELECT * FROM discounts WHERE account_id=? ORDER BY id",(aid,))]
+                if not rows or any(r["status"]!="reserved" or r["vale_payment_id"] is not None for r in rows):
+                    skipped.append({"id":aid,"reason":"Há descontos já baixados ou em revisão."});continue
+                pending=con.execute("SELECT * FROM legacy_discount_releases WHERE account_id=? AND status='pending'",(aid,)).fetchone()
+                acc=bridge.read_account(aid)
+                if pending:
+                    plan=json.loads(pending["payload"])
+                    operation=pending["operation"]
+                    if not bridge.staff_operation_applied(operation):
+                        if acc["paga"]:
+                            con.execute("UPDATE legacy_discount_releases SET status='cancelled' WHERE operation=?",(operation,))
+                            skipped.append({"id":aid,"reason":"Pagamento já confirmado."});continue
+                        if plan["sent"] and not allow_sent:
+                            skipped.append({"id":aid,"reason":"Já enviado: requer confirmação manual."});continue
+                else:
+                    if acc["paga"]:continue
+                    sent=bool(str(acc.get("enviado_pagamento_em") or "").strip())
+                    if sent and not allow_sent:
+                        skipped.append({"id":aid,"reason":"Já enviado: requer confirmação manual."});continue
+                    originals={bridge.dec(r["original_amount"]) for r in rows}
+                    if len(originals)!=1 or any(r["employee_id"]!=acc["funcionario_id"] or r["competence"]!=acc["competencia"] for r in rows):
+                        skipped.append({"id":aid,"reason":"Vínculo ou valor original divergente."});continue
+                    original=next(iter(originals))
+                    discount=sum((bridge.dec(r["amount"]) for r in rows),ZERO)
+                    if discount<=ZERO or bridge.dec(acc["valor"])+discount!=original:
+                        skipped.append({"id":aid,"reason":"Valor atual não corresponde ao desconto registrado."});continue
+                    operation=secrets.token_hex(16)
+                    plan={"operation":operation,"id":aid,"employee_id":int(acc["funcionario_id"]),
+                          "before":serial(bridge.dec(acc["valor"])),"after":serial(original),"sent":sent,
+                          "discounts":rows}
+                    con.execute("INSERT INTO legacy_discount_releases(operation,account_id,payload) VALUES(?,?,?)",
+                                (operation,aid,json.dumps(plan,ensure_ascii=False)))
+                if not bridge.staff_operation_applied(operation):
+                    _contas_payment_request("/api/staff/restore-legacy-discount",
+                                            {k:v for k,v in plan.items() if k!="discounts"})
+                if not bridge.staff_operation_applied(operation):
+                    raise bridge.BridgeError("Restauração não confirmada. Repita a operação existente.")
+                con.execute("BEGIN IMMEDIATE")
+                for row in plan["discounts"]:
+                    con.execute("DELETE FROM discounts WHERE id=? AND status='reserved' AND vale_payment_id IS NULL",(row["id"],))
+                    bridge.event(con,"reserva_antiga_liberada",aid,row["vale_installment_id"],json.dumps(row,ensure_ascii=False))
+                con.execute("UPDATE legacy_discount_releases SET status='done' WHERE operation=?",(operation,))
+                con.commit()
+                restored.append({"id":aid,"valor":plan["after"],"desconto_liberado":serial(bridge.dec(plan["after"])-bridge.dec(plan["before"]))})
+            except PaymentRejected as exc:
+                con.rollback()
+                if 'operation' in locals() and not bridge.staff_operation_applied(operation):
+                    con.execute("UPDATE legacy_discount_releases SET status='cancelled' WHERE operation=? AND account_id=?",(operation,aid))
+                skipped.append({"id":aid,"reason":str(exc)})
+            except Exception:
+                con.rollback()
+                skipped.append({"id":aid,"reason":"Restauração não confirmada; repetir sem alterar manualmente o valor."})
+    return {"ok":True,"restored":restored,"skipped":skipped}
+
+
 def staff_payment(payload):
     eid=bridge.positive_id(payload.get("funcionario_id"))
     action=payload.get("action")
+    if action=="release_legacy":
+        return release_legacy_discounts(eid,allow_sent=payload.get("confirm_unsent_payment") is True)
     with bridge.LOCK,closing(bridge.journal()) as con:
         if action=="resume":
             batch=con.execute("SELECT * FROM staff_payment_batches WHERE operation=? AND employee_id=?",
