@@ -330,6 +330,113 @@
       }
     }catch(err){body.replaceChildren(e("p","nhf-failed",err.message));}
   }
+  async function paymentApi(person,action,details={}){
+    const res=await fetch("/central/api/funcionarios/pagamento",{
+      method:"POST",credentials:"same-origin",cache:"no-store",
+      headers:{"Content-Type":"application/json","Accept":"application/json"},
+      body:JSON.stringify({funcionario_id:person.id,action,...details})
+    });
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||!data.ok)throw new Error(data.erro||"Não foi possível confirmar a operação. Atualize antes de repetir.");
+    return data;
+  }
+  function paymentDate(){
+    return new Date().toLocaleDateString("sv-SE",{timeZone:"America/Sao_Paulo"});
+  }
+  function paymentDialog(person,confirming=false){
+    const {dialog,body}=valeDialog((confirming?"Confirmar pagamento — ":"Gerar pagamento — ")+person.nome);
+    const open=openAmounts(person), credits=[...open.holerites,...open.contas].filter(a=>!!a.enviado===confirming);
+    const vales=confirming?[]:open.vales;
+    const checks=[],deductions=[];
+    const status=e("p","nhf-muted"),total=e("strong","nhf-payment-total"),preview=e("textarea","nhf-payment-message");
+    preview.readOnly=true;preview.rows=9;preview.hidden=true;
+    const buttons=e("div","nhf-vale-actions");
+    let quote=null;
+    function item(list,record,label,value,checked){
+      const row=e("label","nhf-payment-row"),cb=e("input");
+      cb.type="checkbox";cb.checked=checked;
+      row.append(cb,e("span","",label),e("strong","",br(value)));
+      list.push({cb,record,value:Math.round(number(value)*100)});
+      cb.addEventListener("change",recalc);
+      body.append(row);
+    }
+    function selection(){return {ids:checks.filter(x=>x.cb.checked).map(x=>x.record.id),vales:deductions.filter(x=>x.cb.checked).map(x=>x.record.id)}}
+    function recalc(){
+      quote=null;preview.hidden=true;preview.value="";send.hidden=true;
+      const credit=checks.reduce((n,x)=>n+(x.cb.checked?x.value:0),0);
+      const debit=deductions.reduce((n,x)=>n+(x.cb.checked?x.value:0),0);
+      total.textContent=(confirming?"Total a confirmar: ":"Líquido a pagar: ")+fmt.format((credit-debit)/100);
+      status.textContent=credit<=debit?"Selecione valores a receber superiores aos descontos.":"";
+      calculate.disabled=!selection().ids.length||credit<=debit;
+    }
+    const calculate=valeButton(confirming?"Registrar pagamento":"Conferir mensagem",async()=>{
+      if(valeBusy)return;
+      const selected=selection();
+      if(confirming&&!await confirmVale("Confirma que o pagamento selecionado já foi efetuado?"))return;
+      valeBusy=true;calculate.disabled=true;
+      try{
+        if(confirming){
+          const result=await paymentApi(person,"pay",{ids:selected.ids,data_pagamento:day.value});
+          const remaining=selected.ids.filter(i=>!result.paid.includes(i));
+          if(remaining.length||result.vales_pendentes?.length){
+            status.textContent="Pagamento registrado para "+result.paid.length+" conta(s). Pendências: "+remaining.length+" conta(s), "+(result.vales_pendentes?.length||0)+" baixa(s) de vale. Atualize antes de repetir.";
+            await refresh();return;
+          }
+          dialog.close();await refresh();window.NHFeedback?.notify("Pagamento confirmado no Contas e em Funcionários.",false);
+        }else{
+          quote=await paymentApi(person,"quote",selected);
+          preview.value=quote.message;preview.hidden=false;send.hidden=false;
+          status.textContent="Confira a mensagem. O envio será registrado somente ao clicar em Gerar pagamento.";
+        }
+      }catch(err){status.textContent=err.message;await refresh();}
+      finally{valeBusy=false;calculate.disabled=false;}
+    },"nhf-btn");
+    const send=valeButton("Gerar pagamento e marcar enviado",async()=>{
+      if(valeBusy||!quote)return;
+      if(!await confirmVale("Registrar envio das contas selecionadas e reservar os descontos? O pagamento ainda não será marcado como pago."))return;
+      valeBusy=true;send.disabled=true;calculate.disabled=true;
+      try{
+        const result=await paymentApi(person,"send",{...selection(),message:quote.message});
+        preview.value=result.message;preview.hidden=false;
+        status.textContent="Enviado para pagamento no Contas. Copie a mensagem abaixo.";
+        send.hidden=true;calculate.hidden=true;
+        for(const x of [...checks,...deductions])x.cb.disabled=true;
+        copy.hidden=false;
+        try{await navigator.clipboard.writeText(result.message);status.textContent="Enviado para pagamento e mensagem copiada.";}catch{}
+        await refresh();
+      }catch(err){status.textContent=err.message;send.hidden=true;calculate.hidden=true;await refresh();}
+      finally{valeBusy=false;send.disabled=false;calculate.disabled=false;}
+    },"nhf-btn");
+    const copy=valeButton("Copiar mensagem",async()=>{
+      try{await navigator.clipboard.writeText(preview.value);status.textContent="Mensagem copiada.";}
+      catch{preview.focus();preview.select();status.textContent="Use Ctrl+C para copiar a mensagem selecionada.";}
+    });
+    send.hidden=true;copy.hidden=true;
+    body.append(e("strong","","Créditos"));
+    for(const a of credits)item(checks,a,(a.competencia?"Holerite · "+monthLabel(a.competencia):a.referencia||a.documento||"Conta")+" · Venc. "+safeDate(a.vencimento),a.valor,true);
+    if(!credits.length)body.append(e("p","nhf-muted","Nenhum lançamento disponível para esta operação."));
+    if(vales.length){
+      body.append(e("strong","","Descontos — selecione as parcelas"));
+      for(const v of vales)item(deductions,v,(v.titulo||"Vale")+" · Parcela "+v.parcela+" · "+monthLabel(v.competencia),v.saldo_a_descontar,false);
+    }
+    const day=confirming?field(body,"Data do pagamento","data_pagamento","date",paymentDate()):null;
+    buttons.append(calculate,send,copy);
+    body.append(total,status,preview,buttons);recalc();
+  }
+  function openGeneratedPayment(person,batch){
+    const {dialog,body}=valeDialog("Pagamento gerado — "+person.nome);
+    const message=e("textarea","nhf-payment-message");message.readOnly=true;message.rows=10;message.value=batch.message;
+    const status=e("p","nhf-muted",batch.status==="pending"?"Envio pendente de confirmação. Retome a operação existente.":"Mensagem do pagamento enviado.");
+    const controls=e("div","nhf-vale-actions");
+    controls.append(valeButton("Copiar mensagem",async()=>{try{await navigator.clipboard.writeText(message.value);status.textContent="Mensagem copiada."}catch{message.focus();message.select();status.textContent="Use Ctrl+C para copiar."}}));
+    if(batch.status==="pending")controls.append(valeButton("Retomar envio",async()=>{
+      if(valeBusy)return;valeBusy=true;
+      try{const result=await paymentApi(person,"resume",{operation:batch.operation});message.value=result.message;status.textContent="Envio confirmado. Copie a mensagem.";await refresh();}
+      catch(err){status.textContent=err.message;await refresh();}
+      finally{valeBusy=false;}
+    },"nhf-btn"));
+    body.append(status,message,controls);
+  }
   function createStaffCard(person){
     const balance=openAmounts(person);
     const card=e("article","nhf-staff");
@@ -357,6 +464,14 @@
       if(detail.dataset.loaded==="1")return;
       const controls=e("div","nhf-vale-actions");
       controls.append(valeButton("+ Adicionar vale",()=>addVale(person.id)),valeButton("Gerenciar vales ("+Number(person.quantidade_vales||0)+")",()=>manageVales(person)));
+      if(person.id>0){
+        if([...balance.holerites,...balance.contas].some(a=>!a.enviado))
+          controls.append(valeButton("Gerar pagamento",()=>paymentDialog(person),"nhf-btn"));
+        if([...balance.holerites,...balance.contas].some(a=>a.enviado))
+          controls.append(valeButton("Confirmar pagamento",()=>paymentDialog(person,true),"nhf-btn"));
+        for(const batch of person.pagamentos_gerados||[])
+          controls.append(valeButton(batch.status==="pending"?"Retomar envio":"Ver mensagem enviada",()=>openGeneratedPayment(person,batch)));
+      }
       detail.append(controls,makeTable(person),makeHistory(person));
       detail.dataset.loaded="1";
     };
