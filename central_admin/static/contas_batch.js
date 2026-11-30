@@ -18,6 +18,7 @@
     files:[],candidates:[],index:0,checkingIndex:0,phase:"idle",
     saved:0,skipped:0,failed:0,duplicates:0,
     existingRecords:[],refreshAccountsOnNext:false,
+    inventoryReady:false,registeredHashes:new Set(),seenHashes:new Set(),currentDigest:null,
     intent:"skip",stopAfterCurrent:false,epoch:0,ticket:null
   };
   let dock=null,observer=null,advanceTimer=null;
@@ -87,7 +88,7 @@
       if(button)button.disabled=running;
     }
     if(!total && state.phase!=="complete"){
-      dock.hidden=true;return;
+      dock.hidden=true;dock.classList.remove("nh-batch-visible");return;
     }
     showDock();
     text("nh-batch-counter",checking
@@ -120,6 +121,7 @@
     state.files=[];state.candidates=[];state.index=0;state.checkingIndex=0;state.phase="idle";
     state.saved=0;state.skipped=0;state.failed=0;state.duplicates=0;
     state.existingRecords=[];state.refreshAccountsOnNext=false;
+    state.inventoryReady=false;state.registeredHashes=new Set();state.seenHashes=new Set();state.currentDigest=null;
     state.intent="skip";state.stopAfterCurrent=false;state.ticket=null;
     state.epoch++;
     if(observer){observer.disconnect();observer=null}
@@ -127,10 +129,30 @@
     render();
   }
   function finish(message){
-    state.phase="complete";state.index=state.files.length;
+    const summary="Importação encerrada: "+state.saved+" confirmado(s), "+
+      state.duplicates+" duplicado(s), "+state.skipped+" ignorado(s), "+state.failed+" erro(s).";
+    const errors=state.failed>0;
+    const notable=errors||state.duplicates>0||state.skipped>0||state.stopAfterCurrent||!state.saved;
+    // Liberar os botões, descartar a fila em memória e esconder o painel
+    // imediatamente. Não substituir o aviso do último cadastro por outro.
+    reset();
+    if(notable&&typeof window.NHFeedback?.notify==="function")
+      window.NHFeedback.notify(summary,errors);
+    else if(notable&&typeof notice==="function")notice(summary,errors,4500);
+  }
+  function discardDuplicate(message){
+    state.duplicates++;
+    state.files.splice(state.index,1);
+    state.currentDigest=null;
     state.ticket=null;
-    render(message||("Lote finalizado. "+state.saved+" conta(s) confirmada(s)."));
-
+    if(state.stopAfterCurrent||state.index>=count())return finish(message);
+    state.phase="waiting";
+    render(message);
+    const epoch=state.epoch;
+    advanceTimer=nextTick(()=>{
+      advanceTimer=null;
+      if(epoch===state.epoch)processCurrent();
+    });
   }
   function advance(saved){
     if(state.phase!=="review")return;
@@ -140,6 +162,7 @@
       state.refreshAccountsOnNext=true;
     }else state.skipped++;
     state.ticket=null;
+    state.currentDigest=null;
     state.index++;
     if(state.stopAfterCurrent||state.index>=count()){
       finish(state.stopAfterCurrent
@@ -205,6 +228,27 @@
     state.phase="reading";state.intent="skip";state.ticket=null;
     render("Analisando "+file.name+" ("+(state.index+1)+" de "+count()+")…");
     try {
+      // Somente o arquivo atual é lido para SHA-256. A consulta de inventário
+      // acontece uma vez por lote, em paralelo com o hash do primeiro PDF.
+      // Nenhum OCR começa antes da verificação exata do arquivo atual.
+      render("Verificando duplicidade de "+file.name+"…");
+      const [digest,inventory]=await Promise.all([
+        state.currentDigest?Promise.resolve(state.currentDigest):sha256(file),
+        state.inventoryReady?Promise.resolve(null):loadInventory()
+      ]);
+      if(currentEpoch!==state.epoch)return;
+      if(inventory){
+        state.registeredHashes=inventory.hashes;
+        state.existingRecords=inventory.accounts;
+        state.inventoryReady=true;
+      }
+      if(!state.currentDigest){
+        if(state.registeredHashes.has(digest)||state.seenHashes.has(digest))
+          return discardDuplicate("PDF idêntico já cadastrado ou repetido no lote.");
+        state.currentDigest=digest;
+        state.seenHashes.add(digest);
+      }
+      render("Analisando "+file.name+" ("+(state.index+1)+" de "+count()+")…");
       // Reutilizar o reload disparado pelo commit do motor. Consultas de
       // lista e leitura do próximo PDF podem rodar simultaneamente.
       const refresh=state.refreshAccountsOnNext
@@ -242,19 +286,7 @@
         state.ticket=result.ticket;
         await cancelTicket();
         if(currentEpoch!==state.epoch)return;
-        state.duplicates++;
-        state.files.splice(state.index,1);
-        if(!count())return finish("Todos os PDFs foram identificados como duplicados.");
-        if(state.index>=count())return finish(
-          "Conferência concluída. Duplicados removidos antes de abrir formulário.");
-        state.phase="waiting";
-        render("Cobrança já cadastrada (conta "+duplicateId+"). Removida da fila.");
-        const epoch=state.epoch;
-        advanceTimer=nextTick(()=>{
-          advanceTimer=null;
-          if(epoch===state.epoch)processCurrent();
-        });
-        return;
+        return discardDuplicate("Cobrança já cadastrada (conta "+duplicateId+"). Removida da fila.");
       }
       state.ticket=result.ticket;
       pendingImportPDF={ticket:result.ticket,file};
@@ -282,9 +314,22 @@
       render("Não foi possível analisar "+file.name+": "+(error.message||String(error)));
     }
   }
+  async function loadInventory(){
+    if(typeof api!=="function")
+      throw new Error("Consulta de duplicidades do CONTAS 4 indisponível.");
+    const [manifest,accountsSnapshot]=await Promise.all([
+      api(MANIFEST_API),api(ACCOUNTS_API)
+    ]);
+    if(manifest.r2_unavailable)
+      throw new Error("R2 indisponível para conferir PDFs existentes.");
+    if(!Array.isArray(manifest.items)||!Array.isArray(accountsSnapshot.accounts))
+      throw new Error("Inventário de PDFs ou lista de contas inválido.");
+    return {hashes:new Set(manifest.items.map(row=>
+      String(row.sha256||"").trim().toLowerCase()
+    ).filter(hash=>/^[a-f0-9]{64}$/.test(hash))),accounts:accountsSnapshot.accounts};
+  }
   async function begin(files){
-    if(busy())return;
-    if(!files.length)return;
+    if(busy()||!files.length)return;
     if(files.length>MAX_FILES){
       alert("Selecione no máximo "+MAX_FILES+" PDFs por lote.");return;
     }
@@ -295,59 +340,15 @@
       alert("Aguarde a importação individual em andamento antes de iniciar o lote.");return;
     }
     reset();
-    state.phase="checking";state.candidates=files.slice();
-    render("Consultando documentos já cadastrados, inclusive no R2…");
-    const epoch=state.epoch;
-    try{
-      if(typeof api!=="function")
-        throw new Error("Consulta de duplicidades do CONTAS 4 indisponível.");
-      const [manifest,accountsSnapshot]=await Promise.all([
-        api(MANIFEST_API),api(ACCOUNTS_API)
-      ]);
-      if(epoch!==state.epoch)return;
-      if(manifest.r2_unavailable)
-        throw new Error("R2 indisponível para conferir PDFs existentes.");
-      if(!Array.isArray(manifest.items)||!Array.isArray(accountsSnapshot.accounts))
-        throw new Error("Inventário de PDFs ou lista de contas inválido.");
-      const registered=new Set(manifest.items.map(row=>
-        String(row.sha256||"").trim().toLowerCase()
-      ).filter(hash=>/^[a-f0-9]{64}$/.test(hash)));
-      const inSelection=new Set(),unique=[];
-      for(const file of files){
-        const digest=await sha256(file);
-        if(epoch!==state.epoch)return;
-        state.checkingIndex++;
-        if(registered.has(digest)||inSelection.has(digest))state.duplicates++;
-        else {
-          inSelection.add(digest);
-          unique.push(file);
-        }
-        render("Verificando "+state.checkingIndex+" de "+files.length+
-          " · duplicados encontrados: "+state.duplicates);
-      }
-      state.existingRecords=accountsSnapshot.accounts;
-      state.candidates=[];
-      state.files=unique;
-      if(!unique.length)
-        return finish("Todos os "+files.length+
-          " PDFs já estavam cadastrados ou repetidos. Nenhum entrou na fila.");
-      state.phase="waiting";
-      render(state.duplicates
-        ?state.duplicates+" duplicado(s) descartado(s). Iniciando conferência dos demais…"
-        :"Nenhuma duplicidade exata encontrada. Iniciando a conferência…");
-      processCurrent();
-    }catch(error){
-      if(epoch!==state.epoch)return;
-      reset();
-      const message="Não foi possível conferir duplicidades: "+
-        (error.message||String(error))+". Nenhum arquivo entrou na fila. Arraste novamente.";
-      if(typeof notice==="function")notice(message,true,11000);
-      else window.alert(message);
-    }
+    state.files=files.slice();
+    state.phase="waiting";
+    render("Preparando o primeiro PDF…");
+    return processCurrent();
   }
   function skipError(){
     if(state.phase!=="error")return;
     state.failed++;
+    state.currentDigest=null;
     state.index++;
     if(state.index>=count())return finish();
     state.phase="waiting";
