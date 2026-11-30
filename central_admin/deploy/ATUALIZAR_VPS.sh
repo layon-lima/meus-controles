@@ -368,6 +368,8 @@ grep -Fq 'AS data_pagamento' "$APP/funcionarios.py" || fail "Data de pagamento a
 grep -Fq 'id="addVale"' "$APP/static/funcionarios.html" || fail "Botao adicionar vale ausente."
 grep -Fq 'def vale_action(payload)' "$APP/funcionarios.py" || fail "Motor de operacao de vales ausente."
 grep -Fq 'function manageVales(person)' "$APP/static/funcionarios.js" || fail "Gestao individual de vales ausente."
+grep -Fq 'function paymentDialog(person,confirming=false)' "$APP/static/funcionarios.js" || fail "Geracao de pagamento ausente."
+grep -Fq 'def staff_payment(payload):' "$APP/funcionarios.py" || fail "Integracao de pagamento ausente."
 echo "OK: Funcionários mostra saldos em aberto e histórico pago separadamente; sem vínculos manuais."
 # Todas as paginas da Central usam largura fluida; não publicar só
 # Recebimentos deixando as outras telas com faixas laterais vazias.
