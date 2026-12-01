@@ -178,3 +178,14 @@ body.central-operational.nh-scope-contas
   }
   .nh-pdf-review-controls a{padding:6px 8px;font-size:10px}
 }
+
+/* PDF paginado próprio: independe do plugin nativo do navegador. */
+#nh-account-pdf-review .nh-pdf-review-viewport{flex-direction:column;overflow:hidden}
+#nh-account-pdf-review .nh-pdf-review-page-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:8px 12px;background:#fff;border-bottom:1px solid #d2dbe6;flex:none}
+#nh-account-pdf-review .nh-pdf-review-page-toolbar button{border:1px solid #c4d2e2;border-radius:7px;padding:6px 10px;background:#fff;color:#294d72;font-size:12px;cursor:pointer}
+#nh-account-pdf-review .nh-pdf-review-page-toolbar button:disabled{opacity:.45;cursor:default}
+#nh-account-pdf-review .nh-pdf-review-page-toolbar span{font-size:12px;min-width:52px;text-align:center}
+#nh-account-pdf-review .nh-pdf-review-page-scroll{flex:1;min-height:0;min-width:0;overflow:auto;padding:12px;background:#e2e7ed}
+#nh-account-pdf-review .nh-pdf-review-page-image{display:block;height:auto;max-width:none!important;margin:0 auto;background:white;box-shadow:0 2px 8px #0002}
+#nh-account-pdf-review [hidden]{display:none!important}
+#nh-account-pdf-review .nh-pdf-review-page-scroll>p{padding:20px;text-align:center;color:#40566c}
