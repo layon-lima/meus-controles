@@ -141,8 +141,8 @@ def rewrite_text(text, prefix, kind):
             # Não reimplementa OCR, holerites, R2, sincronização nem cadastro.
             css += '<link rel="stylesheet" href="/central/contas_batch.css?v=20261120i">'
             js += '<script defer src="/central/contas_batch.js?v=20261130fila2"></script>'
-            css += '<link rel="stylesheet" href="/central/contas_pdf_review.css?v=20261121a">'
-            js += '<script defer src="/central/contas_pdf_review.js?v=20261121a"></script>'
+            css += '<link rel="stylesheet" href="/central/contas_pdf_review.css?v=20261201page2">'
+            js += '<script defer src="/central/contas_pdf_review.js?v=20261201page2"></script>'
             css += '<link rel="stylesheet" href="/central/vales_holerites.css?v=20261121b">'
             js += '<script defer src="/central/vales_holerites.js?v=20261130semabatimento1"></script>'
             css += '<link rel="stylesheet" href="/central/holerites_vales.css?v=20261121a">'
