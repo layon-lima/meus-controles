@@ -21,7 +21,7 @@
     const file = upload?.file;
     if (file && /\.pdf$/i.test(String(file.name || "")) &&
         typeof file.size === "number" && file.size >= 5)
-      return {kind:"file", identity:file, file, name:file.name};
+      return {kind:"file", identity:file, file, ticket:upload.ticket, name:file.name};
 
     // Não reutilizar o PDF de uma linha que ficou selecionada na tabela
     // quando o usuário abre "Nova conta" manualmente. A conta selecionada
@@ -91,12 +91,12 @@
     const hint = document.createElement("p");
     hint.className = "nh-pdf-review-hint";
     hint.textContent =
-      "Use a barra do visualizador para ampliar, localizar e trocar de página.";
+      "Use os controles para ampliar ou trocar de página. Para pesquisa de texto, abra o PDF em outra guia.";
     section.append(head,viewport,hint);
     return {section,viewport,status,link};
   }
 
-  function showPDF(parts,blob,serial) {
+  async function showPDF(parts,blob,serial,source) {
     if (serial !== requestSerial || !parts.section.isConnected) return;
     if (blob.size < 5 || !(blob.type === "application/pdf" ||
                           blob.type === "" || blob.type === "application/octet-stream")) {
@@ -108,14 +108,86 @@
     const pdf = blob.type === "application/pdf" ? blob :
       new Blob([blob], {type:"application/pdf"});
     objectURL = URL.createObjectURL(pdf);
-    const iframe = document.createElement("iframe");
-    iframe.className = "nh-pdf-review-frame";
-    iframe.title = "PDF para conferência — zoom e navegação de páginas";
-    iframe.setAttribute("loading","eager");
-    iframe.src = objectURL + "#toolbar=1&navpanes=0&view=FitH";
-    parts.viewport.replaceChildren(iframe);
     parts.link.href = objectURL;
     parts.link.hidden = false;
+    const toolbar = document.createElement("div");
+    toolbar.className = "nh-pdf-review-page-toolbar";
+    const button = (label, title) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = label; b.title = title;
+      toolbar.append(b); return b;
+    };
+    const prev = button("‹", "Página anterior");
+    const counter = document.createElement("span");
+    counter.setAttribute("aria-live","polite");toolbar.append(counter);
+    const next = button("›", "Próxima página");
+    const minus = button("−", "Reduzir zoom");
+    const plus = button("+", "Ampliar zoom");
+    const fit = button("Ajustar", "Ajustar à largura");
+    const retry = button("Tentar novamente", "Recarregar página");
+    retry.hidden = true;
+    const scroll = document.createElement("div");
+    scroll.className = "nh-pdf-review-page-scroll";
+    const image = document.createElement("img");
+    image.alt = "Página do PDF";image.className = "nh-pdf-review-page-image";
+    const status = document.createElement("p");
+    status.setAttribute("role","status");scroll.append(status,image);
+    image.hidden = true;
+    parts.viewport.replaceChildren(toolbar,scroll);
+    let page = 1, pages = 0, zoom = 100, loading = false;
+    const cache = new Map();
+    const adjust = () => { image.style.width = zoom+"%"; };
+    function controls(){
+      counter.textContent = pages ? page+" / "+pages : "Página "+page;
+      prev.disabled=loading||page<=1;next.disabled=loading||!pages||page>=pages;
+      minus.disabled=zoom<=50;plus.disabled=zoom>=250;
+    }
+    async function load(target){
+      if(loading||serial!==requestSerial||!parts.section.isConnected)return;
+      page=target;loading=true;retry.hidden=true;controls();
+      status.hidden=false;status.textContent="Carregando página "+page+"…";image.hidden=true;
+      try{
+        let result=cache.get(page);
+        if(!result){
+          const payload={page};
+          if(source.kind==="file"){
+            if(!source.ticket)throw new Error("Prévia expirada. Abra o PDF em outra guia.");
+            payload.ticket=source.ticket;
+          }else payload.account_id=source.accountId;
+          const request=()=>fetch("/central/modules/contas/api/pdf-review/page",{
+            method:"POST",credentials:"same-origin",cache:"no-store",
+            headers:{"Content-Type":"application/json",
+              "X-Local-Token":typeof token==="undefined"?"":String(token||"")},
+            body:JSON.stringify(payload)
+          });
+          let response=await request();
+          if(response.status===403&&typeof renewSessionToken==="function"){
+            await renewSessionToken();response=await request();
+          }
+          result=await response.json().catch(()=>({}));
+          if(!response.ok||!result.ok||!result.image||!Number.isInteger(result.pages))
+            throw new Error(result.error||"Não foi possível renderizar a página.");
+          if(cache.size>=4)cache.delete(cache.keys().next().value);
+          cache.set(page,result);
+        }
+        if(serial!==requestSerial||!parts.section.isConnected)return;
+        pages=result.pages;image.src="data:image/png;base64,"+result.image;
+        image.alt="Página "+page+" de "+pages+" do PDF";
+        adjust();image.hidden=false;status.hidden=true;
+        scroll.scrollTop=0;scroll.scrollLeft=0;
+      }catch(error){
+        if(serial!==requestSerial||!parts.section.isConnected)return;
+        status.textContent=(error.message||"Falha ao carregar página.")+" Você ainda pode abrir o PDF em outra guia.";
+        retry.hidden=false;
+      }finally{loading=false;controls();}
+    }
+    prev.addEventListener("click",()=>load(page-1));
+    next.addEventListener("click",()=>load(page+1));
+    retry.addEventListener("click",()=>load(page));
+    minus.addEventListener("click",()=>{zoom=Math.max(50,zoom-25);adjust();controls();});
+    plus.addEventListener("click",()=>{zoom=Math.min(250,zoom+25);adjust();controls();});
+    fit.addEventListener("click",()=>{zoom=100;adjust();controls();});
+    await load(1);
   }
 
   async function fetchAccountPDF(accountId) {
@@ -151,12 +223,12 @@
 
     if (source.kind === "file") {
       // Este arquivo já está em memória no fluxo OCR (inclusive lotes).
-      showPDF(parts,source.file,serial);
+      await showPDF(parts,source.file,serial,source);
       return;
     }
     try {
       const blob = await fetchAccountPDF(source.accountId);
-      showPDF(parts,blob,serial);
+      await showPDF(parts,blob,serial,source);
     } catch(error) {
       if (serial === requestSerial && parts.status.isConnected)
         parts.status.textContent = error.message || "Falha ao carregar o PDF.";
