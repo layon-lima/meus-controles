@@ -304,7 +304,7 @@ def proxy(handler):
         }
         for name in ("Content-Type", "Accept", "User-Agent", "X-Local-Token",
                      "X-Agent-Token", "X-Paid-Date", "X-Receipt-Manual-Confirmed",
-                     "X-Receipt-Auto-Verified", "X-Receipt-Eligible-Confirmed",
+                     "X-Receipt-Auto-Verified", "X-Receipt-Eligible-Confirmed", "X-Receipt-Account-Ids",
                      "X-Pdf-Name", "X-Ocr-Mode", "X-Requested-With"):
             value = handler.headers.get(name)
             if value:
@@ -387,7 +387,7 @@ def proxy(handler):
                 # O CONTAS também permite pagar várias contas no mesmo
                 # clique. Concilia somente as efetivamente confirmadas;
                 # o restante fica pendente para a próxima abertura da Central.
-                if target_path=="/api/batch/pay":
+                if target_path in ("/api/batch/pay","/api/batch/pay-with-receipt"):
                     try:
                         from .vales_holerites import settle_account
                         batch=json.loads(data)
