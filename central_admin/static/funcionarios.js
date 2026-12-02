@@ -29,7 +29,7 @@
   // Ícones vetoriais consistentes, sem depender de caracteres ou fontes.
   function staffIcon(name){
     const paths={
-      settings:['M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8','M10 2h4l.6 2.7 2 .9 2.4-1.5 2.8 2.8-1.5 2.4.9 2 2.7.7v4l-2.7.6-.9 2 1.5 2.4-2.8 2.8-2.4-1.5-2 .9L14 26h-4l-.6-2.8-2-.9-2.4 1.5-2.8-2.8 1.5-2.4-.9-2L0 16v-4l2.8-.7.9-2-1.5-2.4L5 4.1l2.4 1.5 2-.9z'],
+      settings:['M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7','M8.94 4.61L10.20 4.21L10.22 1.91L13.78 1.91L13.80 4.21L15.06 4.61L16.24 5.22L17.88 3.60L20.40 6.12L18.78 7.76L19.39 8.94L19.79 10.20L22.09 10.22L22.09 13.78L19.79 13.80L19.39 15.06L18.78 16.24L20.40 17.88L17.88 20.40L16.24 18.78L15.06 19.39L13.80 19.79L13.78 22.09L10.22 22.09L10.20 19.79L8.94 19.39L7.76 18.78L6.12 20.40L3.60 17.88L5.22 16.24L4.61 15.06L4.21 13.80L1.91 13.78L1.91 10.22L4.21 10.20L4.61 8.94L5.22 7.76L3.60 6.12L6.12 3.60L7.76 5.22Z'],
       chevron:['m6 9 6 6 6-6'],
       clock:['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18','M12 7v5l3 2'],
       partial:['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18','M12 3v9h9'],
@@ -49,7 +49,6 @@
     svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");
     svg.setAttribute("stroke-width","1.7");svg.setAttribute("stroke-linecap","round");svg.setAttribute("stroke-linejoin","round");svg.setAttribute("aria-hidden","true");
     const selected=paths[name]||paths.file;
-    if(name==="settings")svg.setAttribute("viewBox","-2 0 28 28");
     for(const d of selected){const p=document.createElementNS(svg.namespaceURI,"path");p.setAttribute("d",d);svg.append(p);}
     return svg;
   }
