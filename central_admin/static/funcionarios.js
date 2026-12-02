@@ -267,7 +267,7 @@
   };
   function valeButton(label,fn,cls="nhf-mini"){
     const b=e("button",cls);b.type="button";b.addEventListener("click",fn);
-    const icons={"Enviar comprovante":"send","+ Adicionar vale":"plus","Gerar pagamento":"wallet","Confirmar pagamento":"sent","Copiar mensagem":"copy","Compartilhar PDF + mensagem":"share","Enviar mensagem + comprovante":"send","Abrir PDF":"file","Baixar PDF":"download","Abrir WhatsApp":"send","Fechar":"close"};
+    const icons={"Enviar comprovante":"send","+ Adicionar vale":"plus","Adicionar vale":"plus","Reenviar para pagamento":"send","Gerar pagamento":"wallet","Confirmar pagamento":"sent","Copiar mensagem":"copy","Compartilhar PDF + mensagem":"share","Enviar mensagem + comprovante":"send","Abrir PDF":"file","Baixar PDF":"download","Abrir WhatsApp":"send","Fechar":"close"};
     if(icons[label])b.append(staffIcon(icons[label]));
     b.append(document.createTextNode(label));return b;
   }
@@ -571,6 +571,67 @@
     buttons.append(calculate,send,copy);
     body.append(total,status,preview,buttons);recalc();
   }
+  function resendPaymentDialog(person){
+    const {dialog,body}=valeDialog("Reenviar para pagamento — "+displayName(person.nome));
+    const open=openAmounts(person),all=[...open.holerites,...open.contas].filter(a=>a.enviado);
+    const grouped=new Set(),choices=[];
+    for(const b of person.pagamentos_gerados||[]){
+      for(const id of b.ids)grouped.add(id);
+      const items=all.filter(a=>b.ids.includes(a.id));
+      if(items.length===b.ids.length&&b.status==="sent")choices.push({ids:b.ids,items});
+    }
+    const ungrouped=all.filter(a=>!grouped.has(a.id));
+    if(ungrouped.length)choices.push({ids:ungrouped.map(a=>a.id),items:ungrouped,legacy:true});
+    const select=e("select",""),status=e("p","nhf-muted"),preview=e("textarea","nhf-payment-message");
+    preview.readOnly=true;preview.rows=10;preview.hidden=true;
+    for(const [i,c] of choices.entries()){
+      const opt=e("option","",(c.legacy?"Lançamentos enviados":"Solicitação original")+" · "+c.ids.length+" conta(s) · "+br(c.items.reduce((n,a)=>n+number(a.valor),0)));
+      opt.value=String(i);select.append(opt);
+    }
+    const checks=e("div",""),actions=e("div","nhf-vale-actions");
+    let quote=null,requestSerial=0;
+    const chosen=()=>Array.from(checks.querySelectorAll("input:checked")).map(x=>Number(x.value));
+    function reset(){
+      requestSerial++;quote=null;preview.hidden=true;preview.value="";send.disabled=true;
+    }
+    function paint(){
+      reset();checks.replaceChildren();
+      const c=choices[Number(select.value)];
+      if(!c){status.textContent="Nenhuma solicitação integral em aberto. Confira pagamentos parciais no Contas.";calculate.disabled=true;return;}
+      for(const a of c.items){
+        const label=e("label","nhf-payment-row"),input=e("input");input.type="checkbox";input.value=String(a.id);input.checked=true;input.disabled=!c.legacy;
+        label.append(input,e("span","",a.competencia?"Holerite · "+monthLabel(a.competencia)+" · "+safeDate(a.vencimento):a.referencia||a.observacoes||"Conta"),e("strong","",br(a.valor)));
+        input.addEventListener("change",()=>{reset();calculate.disabled=!chosen().length;});
+        checks.append(label);
+      }
+      status.textContent="Reenvie a solicitação somente se o pagamento ainda não foi realizado. Nenhum desconto será reaplicado.";
+      calculate.disabled=false;
+    }
+    const calculate=valeButton("Conferir mensagem",async()=>{
+      const run=++requestSerial;quote=null;send.disabled=true;preview.hidden=true;calculate.disabled=true;
+      try{
+        const result=await paymentApi(person,"resend_quote",{ids:chosen()});
+        if(run!==requestSerial||!dialog.isConnected)return;
+        quote=result;preview.value=result.message;preview.hidden=false;send.disabled=false;
+        status.textContent="Confira a solicitação original antes de reenviar.";
+      }catch(err){if(run===requestSerial)status.textContent=err.message;}
+      finally{if(run===requestSerial)calculate.disabled=!chosen().length;}
+    },"nhf-btn");
+    const send=valeButton("Reenviar para pagamento",async()=>{
+      if(!quote||valeBusy)return;
+      if(!await confirmVale("Confirma que o pagamento ainda não foi efetuado? A mensagem será copiada para reenvio."))return;
+      valeBusy=true;send.disabled=true;calculate.disabled=true;select.disabled=true;
+      try{
+        const fresh=await paymentApi(person,"resend_quote",{ids:quote.ids});
+        if(fresh.message!==quote.message)throw new Error("Dados alterados. Confira a nova mensagem antes de reenviar.");
+        try{await navigator.clipboard.writeText(fresh.message);status.textContent="Mensagem copiada. Cole no WhatsApp para reenviar.";}
+        catch{preview.focus();preview.select();status.textContent="Pressione Ctrl+C para copiar a mensagem selecionada e cole no WhatsApp.";}
+      }catch(err){status.textContent=err.message;quote=null;}
+      finally{valeBusy=false;select.disabled=false;calculate.disabled=false;send.disabled=!quote;}
+    },"nhf-btn");
+    actions.append(calculate,send);body.append(e("strong","","Selecione a solicitação"),select,checks,status,preview,actions);
+    select.addEventListener("change",paint);dialog.addEventListener("close",()=>{requestSerial++;});paint();
+  }
   function openGeneratedPayment(person,batch){
     const {dialog,body}=valeDialog("Pagamento gerado — "+displayName(person.nome));
     const message=e("textarea","nhf-payment-message");message.readOnly=true;message.rows=10;message.value=batch.message;
@@ -622,8 +683,8 @@
     detail.hidden=true;
     const loadDetails=()=>{
       if(detail.dataset.loaded==="1")return;
-      const controls=e("div","nhf-vale-actions");
-      if(person.ativo!==false)controls.append(valeButton("+ Adicionar vale",()=>addVale(person.id)));
+      const controls=e("div","nhf-vale-actions nhf-staff-actions");
+      if(person.ativo!==false)controls.append(valeButton("Adicionar vale",()=>addVale(person.id),"nhf-btn"));
       // Gestão de cadastro e vales fica na engrenagem individual.
       if(person.ativo!==false&&(person.sem_holerite||[...balance.holerites,...balance.contas].some(a=>!(person.pagamentos_gerados||[]).some(b=>b.ids.includes(a.id)))))
         controls.append(valeButton("Gerar pagamento",()=>{if(!person.pix_cadastrado||person.id<0){staffSettings(person);pixFeedback("Cadastre a chave Pix antes de gerar o pagamento.",true);return;}paymentDialog(person);},"nhf-btn"));
@@ -631,7 +692,8 @@
         if([...balance.holerites,...balance.contas].some(a=>a.enviado))
           controls.append(valeButton("Confirmar pagamento",()=>paymentDialog(person,true),"nhf-btn"));
         if(paidRows(person).length)controls.append(valeButton("Enviar comprovante",()=>receiptDialog(person),"nhf-btn"));
-        // Mensagens já enviadas não precisam de botão na ficha.
+        if([...balance.holerites,...balance.contas].some(a=>a.enviado))
+          controls.append(valeButton("Reenviar para pagamento",()=>resendPaymentDialog(person),"nhf-btn"));
       }
       detail.append(controls,makeTable(person),makeHistory(person));
       detail.dataset.loaded="1";
