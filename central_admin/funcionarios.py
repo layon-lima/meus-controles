@@ -921,6 +921,124 @@ def staff_payment(payload):
         raise bridge.BridgeError("Operação de pagamento inválida.")
 
 
+
+def _receipt_details(employee_id, account_id):
+    """Use confirmed payments, explicit group and historical discounts."""
+    person=next((p for p in dashboard()["funcionarios"] if p["id"]==employee_id),None)
+    if not person:
+        raise bridge.BridgeError("Funcionário não localizado.")
+    linked={a["id"]:a for a in person["holerites"]+person["outras_contas"] if a["paga"]}
+    if account_id not in linked:
+        raise bridge.BridgeError("Selecione uma conta paga vinculada a este funcionário.")
+    with closing(bridge.sqlite_accounts()) as con:
+        columns={r["name"] for r in con.execute("PRAGMA table_info(pagamentos)")}
+        if not {"id","conta_id","valor_pago","data_pagamento","pdf_comprovante","detalhes_conferencia"}.issubset(columns):
+            raise bridge.BridgeError("Histórico de comprovantes indisponível.")
+        sql="SELECT id,conta_id,valor_pago,data_pagamento,pdf_comprovante,detalhes_conferencia FROM pagamentos WHERE TRIM(COALESCE(data_pagamento,''))<>''"
+        def paid_rows(aid):
+            return [dict(r) for r in con.execute(sql+" AND conta_id=?",(aid,))]
+        initial=paid_rows(account_id)
+        if len(initial)!=1:
+            raise bridge.BridgeError("Histórico de pagamento ambíguo. Confira no Contas.")
+        first=initial[0]
+        if not str(first["pdf_comprovante"] or "").strip():
+            raise bridge.BridgeError("Esta conta ainda não possui comprovante anexado no Contas.")
+        group=re.search(r"\bGRUPO:([a-f0-9]{24})\b",str(first["detalhes_conferencia"] or ""))
+        members=[first]
+        if group:
+            marker=group.group(0)
+            members=[dict(r) for r in con.execute(sql+" AND detalhes_conferencia LIKE ? ORDER BY conta_id",("%"+marker+"%",))
+                if re.search(r"\b"+re.escape(marker)+r"\b",str(r["detalhes_conferencia"] or ""))]
+            if not 2<=len(members)<=20:
+                raise bridge.BridgeError("Grupo composto incompleto. Confira no Contas.")
+            hashes=[re.search(r"\bSHA256:([a-f0-9]{64})\b",str(r["detalhes_conferencia"] or "")) for r in members]
+            if any(h is None for h in hashes) or len({h.group(1) for h in hashes})!=1:
+                raise bridge.BridgeError("Identidade do comprovante composto divergente.")
+            if any("PDF_UNIFICADO_V1" not in str(r["detalhes_conferencia"] or "") for r in members):
+                raise bridge.BridgeError("O PDF deste grupo ainda não foi unificado. Execute a correção retroativa do Contas antes de compartilhar.")
+        ids=[int(r["conta_id"]) for r in members]
+        if len(set(ids))!=len(ids) or any(i not in linked or len(paid_rows(i))!=1 for i in ids):
+            raise bridge.BridgeError("O grupo inclui conta sem vínculo confirmado com este funcionário ou histórico ambíguo.")
+        dates={str(r["data_pagamento"]) for r in members}
+        if len(dates)!=1 or any(not str(r["pdf_comprovante"] or "").strip() for r in members):
+            raise bridge.BridgeError("Datas ou comprovantes do grupo incompletos.")
+    _,installments=bridge.read_controls()
+    installment_map={(int(v["control_id"]),int(v["id"])):v for v in installments}
+    with bridge.LOCK,closing(bridge.journal()) as con:
+        placeholders=",".join("?" for _ in ids)
+        discounts=[dict(r) for r in con.execute("SELECT * FROM discounts WHERE account_id IN ("+placeholders+") ORDER BY id",ids)]
+    if any(int(d["employee_id"])!=employee_id for d in discounts):
+        raise bridge.BridgeError("Desconto vinculado a outro funcionário. Confira o histórico.")
+    if any(d["status"] not in ("settled","reserved","error") for d in discounts):
+        raise bridge.BridgeError("Há desconto com situação não reconhecida.")
+    def brl(x):
+        return "R$ "+format(x,",.2f").replace(",","@").replace(".",",").replace("@",".")
+    credits=[];net=ZERO;by_installment={};pending=False
+    for payment in members:
+        aid=int(payment["conta_id"]);a=linked[aid];paid=amount(payment["valor_pago"])
+        if paid<=ZERO:
+            raise bridge.BridgeError("Valor pago inválido no histórico.")
+        ds=[d for d in discounts if int(d["account_id"])==aid]
+        debit=sum((amount(d["amount"]) for d in ds),ZERO)
+        if ds and ({amount(d["original_amount"]) for d in ds}!={paid+debit}):
+            raise bridge.BridgeError("Valor original e descontos não conciliam. Confira o histórico antes de enviar.")
+        label=bridge.name_key(str(a.get("referencia") or "")+" "+str(a.get("observacoes") or ""))
+        kind="13º salário" if ("DECIMO" in label or "13º" in label or "13°" in label) else "Holerite"
+        month=a.get("competencia") or ""
+        title=(kind+" "+month[5:7]+"/"+month[:4] if month else
+               a.get("referencia") or a.get("observacoes") or a.get("documento") or "Conta")
+        if not month and bridge.name_key(title)=="PAGAMENTO AVULSO" and re.fullmatch(r"20\d{2}-(?:0[1-9]|1[0-2])-\d{2}",a.get("vencimento","")):
+            title=monthly_payment_label(a["vencimento"][:7])
+        credits.append((" ".join(str(title).split()),paid+debit));net+=paid
+        for d in ds:
+            key=(int(d["control_id"]),int(d["vale_installment_id"]))
+            v=installment_map.get(key,{})
+            m=str(d["competence"])
+            title=str(v.get("title") or "Vale (parcela "+str(key[1])+")")
+            if v.get("installment_number"):
+                title+=" · parcela "+str(v["installment_number"])
+            title+=" · "+m[5:7]+"/"+m[:4]
+            pending=pending or d["status"]!="settled"
+            old=by_installment.get(key,(title,ZERO))
+            by_installment[key]=(title,old[1]+amount(d["amount"]))
+    debits=list(by_installment.values())
+    credit=sum((v for _,v in credits),ZERO);debit=sum((v for _,v in debits),ZERO)
+    if credit-debit!=net:
+        raise bridge.BridgeError("Valores do comprovante não conciliam.")
+    paid_on=next(iter(dates))
+    try:day=date.fromisoformat(paid_on[:10]).strftime("%d/%m/%Y")
+    except ValueError:raise bridge.BridgeError("Data de pagamento inválida.")
+    lines=["Olá! Segue o comprovante do seu pagamento.","","*"+person["nome"].upper()+"*","Data: "+day,"","*CRÉDITOS*"]
+    lines.extend("+ "+brl(v)+" — "+title for title,v in credits)
+    lines.extend(["","*DESCONTOS*"])
+    lines.extend(["- "+brl(v)+" — "+title for title,v in debits] or ["Nenhum desconto de vale registrado."])
+    lines.extend(["","*TOTAL PAGO: "+brl(net)+"*"])
+    return {"ok":True,"ids":ids,"group":group.group(1) if group else None,
+            "message":"\n".join(lines),"total":serial(net),"credit":serial(credit),"debit":serial(debit),
+            "date":paid_on[:10],"warning":"Há baixa de vale pendente de conciliação." if pending else ""}
+
+
+def _receipt_pdf(account_id):
+    from .operations_gateway import _upstream,_requested_origin
+    host,port=_upstream("contas");origin=_requested_origin("contas")
+    headers={"Host":urlsplit(origin).netloc,"Accept-Encoding":"identity"}
+    conn=http.client.HTTPConnection(host,port,timeout=45)
+    try:
+        conn.request("GET","/?desktop=1",headers=headers)
+        res=conn.getresponse();html=res.read(4_000_000).decode("utf-8")
+        match=re.search(r'window\.__CONTAS_TOKEN__\s*=\s*("(?:[^"\\]|\\.)*")\s*;',html)
+        if res.status!=200 or not match:
+            raise bridge.BridgeError("Sessão do Contas indisponível.")
+        headers.update({"X-Local-Token":json.loads(match.group(1)),"Origin":origin})
+        conn.request("GET","/api/accounts/"+str(account_id)+"/pdf?receipt=1",headers=headers)
+        res=conn.getresponse();data=res.read(30*1024*1024+1)
+        if res.status!=200 or not data.startswith(b"%PDF-") or len(data)>30*1024*1024:
+            raise bridge.BridgeError("PDF do comprovante indisponível no Contas.")
+        return data
+    finally:
+        conn.close()
+
+
 def handle(handler):
     uri=urlsplit(handler.path)
     path=uri.path
@@ -943,6 +1061,15 @@ def handle(handler):
             result=vale_details(parse_qs(uri.query).get("funcionario_id",[""])[0])
         elif handler.command=="POST" and path=="/api/funcionarios/vales":
             result=vale_action(bridge.read_body(handler))
+        elif handler.command=="POST" and path in ("/api/funcionarios/comprovante","/api/funcionarios/comprovante/pdf"):
+            payload=bridge.read_body(handler)
+            aid=bridge.positive_id(payload.get("conta_id"))
+            eid=bridge.positive_id(payload.get("funcionario_id"))
+            result=_receipt_details(eid,aid)
+            if path.endswith("/pdf"):
+                data=_receipt_pdf(aid)
+                handler.respond(200,data,mime="application/pdf")
+                return True
         elif handler.command=="POST" and path=="/api/funcionarios/pagamento":
             result=staff_payment(bridge.read_body(handler))
         elif handler.command=="POST" and path=="/api/funcionarios/situacao":
