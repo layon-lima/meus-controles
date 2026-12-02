@@ -1010,8 +1010,9 @@ def _receipt_details(employee_id, account_id):
     except ValueError:raise bridge.BridgeError("Data de pagamento inválida.")
     lines=["Olá! Segue o comprovante do seu pagamento.","","*"+person["nome"].upper()+"*","Data: "+day,"","*CRÉDITOS*"]
     lines.extend("+ "+brl(v)+" — "+title for title,v in credits)
-    lines.extend(["","*DESCONTOS*"])
-    lines.extend(["- "+brl(v)+" — "+title for title,v in debits] or ["Nenhum desconto de vale registrado."])
+    if debit > ZERO:
+        lines.extend(["","*DESCONTOS*"])
+        lines.extend("- "+brl(v)+" — "+title for title,v in debits if v > ZERO)
     lines.extend(["","*TOTAL PAGO: "+brl(net)+"*"])
     return {"ok":True,"ids":ids,"group":group.group(1) if group else None,
             "message":"\n".join(lines),"total":serial(net),"credit":serial(credit),"debit":serial(debit),
