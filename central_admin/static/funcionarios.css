@@ -350,3 +350,17 @@ body.central-operational.nh-scope-funcionarios .nhf-vale-actions :is(.nhf-btn,.n
  body.central-operational.nh-scope-funcionarios .nhf-paid-table td.nhf-receipt-cell{grid-column:3;grid-row:1 / span 3;padding:0;align-self:center}
  body.central-operational.nh-scope-funcionarios .nhf-vale-actions :is(.nhf-btn,.nhf-mini){white-space:normal}
 }
+
+/* Ações da ficha: mesma geometria e hierarquia visual em todos os botões. */
+body.central-operational.nh-scope-funcionarios .nhf-staff-actions{gap:8px;margin:4px 0 12px}
+body.central-operational.nh-scope-funcionarios .nhf-staff-actions>.nhf-btn{
+  display:inline-flex!important;align-items:center;justify-content:center;gap:7px;
+  box-sizing:border-box;height:36px!important;min-height:36px!important;
+  padding:0 12px!important;border:1px solid #cdd5de!important;
+  border-radius:7px!important;background:#fff!important;color:#263747!important;
+  font-size:12px!important;font-weight:600!important;line-height:1!important;
+  box-shadow:none!important;white-space:nowrap;
+}
+body.central-operational.nh-scope-funcionarios .nhf-staff-actions>.nhf-btn:hover{background:#eef2f6!important;border-color:#a6b4c2!important}
+body.central-operational.nh-scope-funcionarios .nhf-staff-actions>.nhf-btn .nhf-icon{width:16px;height:16px;flex:none}
+@media(max-width:540px){body.central-operational.nh-scope-funcionarios .nhf-staff-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}body.central-operational.nh-scope-funcionarios .nhf-staff-actions>.nhf-btn{width:100%;height:auto!important;min-height:38px!important;white-space:normal;padding:7px 5px!important}}
