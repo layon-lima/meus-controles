@@ -333,7 +333,7 @@
       anchor.dataset.module=mod.id;
       if(mod.id===currentModule)anchor.setAttribute("aria-current","page");
       const badge=html("span","nh-start-tile-icon");
-      badge.appendChild(icon(mod.icon));
+      const moduleMark=document.createElement("img");moduleMark.src="/central/module-icon/"+mod.id+".svg?v=1";moduleMark.alt="";badge.appendChild(moduleMark);
       anchor.append(badge,html("strong","nh-start-tile-name",mod.name),
         html("small","nh-start-tile-subtitle",mod.detail));
       anchor.addEventListener("click",event=>{
