@@ -3,7 +3,7 @@
 # Preserva tokens internos, bancos, R2, Caddy, GFARM e demais apps.
 set -Eeuo pipefail
 umask 077
-printf 'Instalador Central: fretes-modal-20261127-r1\n'
+printf 'Instalador Central: identidade-modulos-20261202-r2\n'
 
 BASE="/opt/apps/central-novo-horizonte"
 APP="$BASE/central_admin"
@@ -67,6 +67,7 @@ SOURCE="$(find "$TMP/extract" -mindepth 1 -maxdepth 1 -type d -print -quit)"
     -f "$SOURCE/central_admin/static/launcher.css" &&
     -f "$SOURCE/central_admin/static/horizon-theme.css" &&
     -f "$SOURCE/central_admin/static/horizon-logo.svg" &&
+    -f "$SOURCE/central_admin/module_icons.py" &&
     -f "$SOURCE/central_admin/static/recebimentos.html" &&
     -f "$SOURCE/central_admin/static/recebimentos.js" &&
     -f "$SOURCE/central_admin/static/recebimentos_imports.js" &&
@@ -88,6 +89,24 @@ SOURCE="$(find "$TMP/extract" -mindepth 1 -maxdepth 1 -type d -print -quit)"
 
 python3 "$SOURCE/central_admin/css_validation.py" "$SOURCE/central_admin/static" \
   || fail "CSS estruturalmente invalido. Publicacao recusada antes da copia."
+
+# Derivar referências da revisão baixada, não de versões anteriores.
+OPERATIONS_JS_URL="$(python3 - "$SOURCE/central_admin/operations_gateway.py" <<'PY'
+import re,sys
+from pathlib import Path
+urls=set(re.findall(r"/central/operations\.js\?v=[A-Za-z0-9_-]+",Path(sys.argv[1]).read_text(encoding="utf-8")))
+if len(urls)!=1: raise SystemExit("Referencia de operations.js invalida.")
+print(urls.pop())
+PY
+)" || fail "Referencia de navegacao ausente."
+THEME_URL="$(python3 - "$SOURCE/central_admin/static/index.html" <<'PY'
+import re,sys
+from pathlib import Path
+urls=set(re.findall(r"/central/horizon-theme\.css\?v=[A-Za-z0-9_-]+",Path(sys.argv[1]).read_text(encoding="utf-8")))
+if len(urls)!=1: raise SystemExit("Referencia de tema invalida.")
+print(urls.pop())
+PY
+)" || fail "Referencia de tema ausente."
 
 log "Atualizando apenas o codigo da Central; preservando a configuracao de acesso..."
 cp -a "$SOURCE/central_admin/." "$APP/"
@@ -293,7 +312,7 @@ for entry in 'api/resumo' \
       # devem bloquear a Home intermediaria ANTES dos scripts do motor.
       grep -Fq '/central/route-preflight.js?v=20261123route1' "$TMP/response" \
         || fail "Modulo $entry ainda monta Home antiga antes do controle."
-      grep -Fq '/central/operations.js?v=20261127fretesmodal1' "$TMP/response" \
+      grep -Fq "$OPERATIONS_JS_URL" "$TMP/response" \
         || fail "Modulo $entry sem navegador direto atualizado."
     fi
     grep -Fq '/central/launcher.js' "$TMP/response" \
@@ -344,20 +363,20 @@ HTTP="$(curl -sS --max-time 8 -o "$TMP/route-asset" -w '%{http_code}' \
   "http://127.0.0.1:18771/route-preflight.js")"
 [[ "$HTTP" == 200 ]] || fail "Script de navegação direta não está acessível (HTTP $HTTP)."
 echo "OK: navegação direta com guarda de pintura e carregamento por destino."
-# Identidade original Horizonte: uma única logo, uma única paleta, todos
-# os módulos recebem a mesma folha de estilo DEPOIS do CSS original.
+# Cada módulo tem um SVG próprio, conservando o tema único.
 for page in index recebimentos funcionarios; do
-  grep -Fq '/central/horizon-theme.css?v=20261125detail3' "$APP/static/$page.html" \
+  module="$page"; [[ "$page" != index ]] || module=inicio
+  grep -Fq "$THEME_URL" "$APP/static/$page.html" \
     || fail "Pagina $page sem tema unificado do Horizonte."
-  grep -Fq '/central/horizon-logo.svg?v=1' "$APP/static/$page.html" \
-    || fail "Pagina $page sem logotipo original do Horizonte."
+  grep -Fq "/central/module-icon/$module.svg?v=1" "$APP/static/$page.html" \
+    || fail "Pagina $page sem icone especifico."
 done
-grep -Fq 'horizon-theme.css?v=20261125detail3' "$APP/operations_gateway.py" \
+grep -Fq "$THEME_URL" "$APP/operations_gateway.py" \
   || fail "Os modulos antigos nao receberam o tema compartilhado."
-grep -Fq 'horizon-logo.svg' "$APP/server.py" \
-  || fail "Logo compartilhada nao foi registrada no servidor."
-grep -Fq 'data:image/webp;base64,' "$APP/static/horizon-logo.svg" \
-  || fail "O arquivo original do logotipo nao foi incorporado."
+grep -Fq '/module-icon/' "$APP/server.py" \
+  || fail "Rota dos icones nao registrada."
+grep -Fq 'def module_icon(' "$APP/module_icons.py" \
+  || fail "Gerador dos icones ausente."
 grep -Fq 'body.central-operational' "$APP/static/horizon-theme.css" \
   || fail "O tema nao cobre os modulos operacionais."
 grep -Fq 'body.nh-native-screen' "$APP/static/horizon-theme.css" \
@@ -484,23 +503,48 @@ for entry in '' 'modules/contas/' 'modules/funcionarios/' 'modules/documentos/' 
   HTTP="$(curl -sS --max-time 25 -H "Cookie: $COOKIE" -H 'Cache-Control: no-cache' \
     -o "$TMP/theme-page" -w '%{http_code}' "$PUBLIC/$entry")"
   [[ "$HTTP" == 200 ]] || fail "Pagina publica $entry indisponivel (HTTP $HTTP)."
-  grep -Fq '/central/horizon-theme.css?v=20261125detail3' "$TMP/theme-page" \
+  grep -Fq "$THEME_URL" "$TMP/theme-page" \
     || fail "Pagina publica $entry nao carrega o tema Horizonte."
   grep -Fq '/central/confirm-actions.js?v=20261125draft2' "$TMP/theme-page" || fail "Notificacoes de resultado ausentes em $entry."
   grep -Fq '/central/form-drafts.js?v=20261125draft2' "$TMP/theme-page" || fail "Protecao de formularios ausente em $entry."
   if grep -Eq '/icons/brand\.svg|/static/icons\.svg#logo|class="mr-logo"[^>]*>MC<' "$TMP/theme-page"; then
     fail "Pagina $entry ainda possui marca antiga."
   fi
-  case "$entry" in
-    ''|modules/contas/|modules/documentos/|modules/funcionarios/|modules/recebimentos/)
-      grep -Fq 'src="/central/horizon-logo.svg?v=1"' "$TMP/theme-page" \
-        || fail "Cabecalho de $entry nao recebeu a marca Horizonte." ;;
-  esac
+  module="${entry#modules/}"
+  module="${module%/}"
+  [[ -n "$module" ]] || module=inicio
+  grep -Fq "/central/module-icon/$module.svg?v=1" "$TMP/theme-page" \
+    || fail "Pagina $entry nao recebeu o icone especifico."
 done
-echo "OK: marcas antigas ausentes das paginas publicas; cabecalhos conferidos."
-for asset in horizon-theme.css horizon-logo.svg confirm-actions.js confirm-actions.css form-drafts.js form-drafts.css operations.js operations.css app.css; do
+echo "OK: icones por modulo confirmados no HTML publico."
+# Compare os SVGs efetivamente servidos localmente e no HTTPS.
+for module in inicio contas recebimentos controles transportadoras funcionarios documentos vinculos relatorios; do
+  route="module-icon/$module.svg?v=1"
+  curl -fsS --max-time 10 -D "$TMP/icon-headers" -o "$TMP/icon-$module.svg" \
+    "http://127.0.0.1:18771/$route" || fail "Icone local ausente: $module."
+  grep -Ei '^Content-Type: image/svg\+xml' "$TMP/icon-headers" >/dev/null \
+    || fail "MIME invalido no icone $module."
   curl -fsS --max-time 15 -H 'Cache-Control: no-cache' \
-    "$PUBLIC/$asset?v=20261125detail3" -o "$TMP/public-asset" \
+    "$PUBLIC/$route&check=$(date +%s)-$RANDOM" -o "$TMP/icon-public.svg" \
+    || fail "Icone HTTPS ausente: $module."
+  cmp -s "$TMP/icon-$module.svg" "$TMP/icon-public.svg" \
+    || fail "Icone HTTPS diverge do local: $module."
+done
+python3 - "$TMP" <<'PY'
+from pathlib import Path
+import hashlib,sys,xml.etree.ElementTree as ET
+files=[p for p in Path(sys.argv[1]).glob("icon-*.svg") if p.name!="icon-public.svg"]
+assert len(files)==9
+assert len({hashlib.sha256(p.read_bytes()).digest() for p in files})==9
+for p in files:
+    root=ET.parse(p).getroot()
+    assert root.tag.endswith("}svg")
+    assert root.find(".//{http://www.w3.org/2000/svg}linearGradient") is not None
+print("OK: nove SVGs distintos em degrade, conferidos localmente e no HTTPS.")
+PY
+for asset in horizon-theme.css horizon-logo.svg confirm-actions.js confirm-actions.css form-drafts.js form-drafts.css operations.js operations.css app.css launcher.js; do
+  curl -fsS --max-time 15 -H 'Cache-Control: no-cache' \
+    "$PUBLIC/$asset?v=verify-$(date +%s)-$RANDOM" -o "$TMP/public-asset" \
     || fail "Recurso HTTPS $asset indisponivel."
   cmp -s "$APP/static/$asset" "$TMP/public-asset" \
     || fail "Recurso HTTPS $asset nao corresponde ao novo arquivo."
@@ -796,6 +840,7 @@ SUCCESS=1
 # Depois de validar a instalação: corrigir exclusivamente reservas antigas
 # de holerites não pagos e nunca enviados. Reservas de pagamentos agrupados
 # e holerites já pagos permanecem intactos.
+if [[ "${CENTRAL_SKIP_LEGACY_REPAIR:-0}" != 1 ]]; then
 echo "==> Liberando reservas antigas de vales (sem pagamentos ou baixas)..."
 if ! docker exec -i central-novo-horizonte-painel-1 python - <<'PY'
 from central_admin.funcionarios import release_legacy_discounts
@@ -809,6 +854,9 @@ PY
 then
   echo "AVISO: confira reservas antigas em Funcionarios > Gerenciar vales."
 fi
+else
+  echo "OK: reparo financeiro legado ignorado nesta atualizacao visual."
+fi
 echo
 echo "CENTRAL ATUALIZADA COM SUCESSO."
 echo "ACESSO: https://controles.fazendanovohorizonte.com/central/"
@@ -817,7 +865,7 @@ echo "GEOMETRIA: janela fixa, ajustada à tela por escala; sempre completa sem s
 echo "ANIMAÇÃO: expandir primeiro o fundo, revelar cards somente após a transição."
 echo "FLUIDEZ: JS/CSS comprimidos e reutilizados, listas mais leves e downloads em streaming."
 echo "NAVEGACAO: abre diretamente o controle escolhido, sem mostrar Home de Controles nem Home da Central antes."
-echo "IDENTIDADE: marca Horizonte apenas nos pontos de identidade; icones indicativos preservados; menu original; interface neutra sem Liquid Glass."
+echo "IDENTIDADE: nove icones circulares personalizados, cabecalhos, abas e menu de modulos verificados."
 echo "NOVA ARQUITETURA: Recebimentos usa frontend proprio sem carregar o antigo."
 echo "CONTAS: upload em lote, leitura e confirmação manual UMA CONTA POR VEZ."
 echo "FUNCIONÁRIOS: painel nativo com holerites, Pix, contas a pagar, vales e vínculos confirmados."
@@ -828,4 +876,4 @@ echo "TRANSICAO: demais modulos mantem os motores originais ate migracao e verif
 echo "PAREAMENTO UNICO: execute cat /root/CENTRAL_NH_PRIMEIRO_ACESSO.txt e abra a URL privada no navegador."
 echo "Apos parear, nao e necessario digitar chaves: a sessao fica salva com cookie seguro."
 echo "ACESSO: sem sessao pareada, nao e possivel consultar ou alterar dados financeiros."
-echo "Caddy, R2, Windows e GFARM preservados. Apenas reservas antigas elegíveis e valores correspondentes dos holerites foram corrigidos."
+echo "Caddy, R2, Windows e GFARM preservados."
