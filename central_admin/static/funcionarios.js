@@ -35,6 +35,7 @@
       partial:['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18','M12 3v9h9'],
       sent:['m5 12 4 4L19 6'],
       paid:['m3 12 4 4L17 6','m12 15 2 2 7-7'],
+      resend:['M20 7v6h-6','M20 13a8 8 0 1 0-2 5.3'],
       send:['M22 2 9 15','m22 2-7 20-6-7-7-6z'],
       plus:['M12 5v14M5 12h14'],
       wallet:['M20 8V5H5a2 2 0 0 0 0 4h15a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a3 3 0 0 1-3-3V7','M22 13h-5a2 2 0 0 0 0 4h5'],
@@ -267,7 +268,7 @@
   };
   function valeButton(label,fn,cls="nhf-mini"){
     const b=e("button",cls);b.type="button";b.addEventListener("click",fn);
-    const icons={"Enviar comprovante":"send","+ Adicionar vale":"plus","Adicionar vale":"plus","Reenviar para pagamento":"send","Gerar pagamento":"wallet","Confirmar pagamento":"sent","Copiar mensagem":"copy","Compartilhar PDF + mensagem":"share","Enviar mensagem + comprovante":"send","Abrir PDF":"file","Baixar PDF":"download","Abrir WhatsApp":"send","Fechar":"close"};
+    const icons={"Enviar comprovante":"send","+ Adicionar vale":"plus","Adicionar vale":"plus","Reenviar para pagamento":"resend","Gerar pagamento":"wallet","Confirmar pagamento":"sent","Copiar mensagem":"copy","Compartilhar PDF + mensagem":"share","Enviar mensagem + comprovante":"send","Abrir PDF":"file","Baixar PDF":"download","Abrir WhatsApp":"send","Fechar":"close"};
     if(icons[label])b.append(staffIcon(icons[label]));
     b.append(document.createTextNode(label));return b;
   }
@@ -691,9 +692,9 @@
       if(person.id>0){
         if([...balance.holerites,...balance.contas].some(a=>a.enviado))
           controls.append(valeButton("Confirmar pagamento",()=>paymentDialog(person,true),"nhf-btn"));
-        if(paidRows(person).length)controls.append(valeButton("Enviar comprovante",()=>receiptDialog(person),"nhf-btn"));
         if([...balance.holerites,...balance.contas].some(a=>a.enviado))
           controls.append(valeButton("Reenviar para pagamento",()=>resendPaymentDialog(person),"nhf-btn"));
+        if(paidRows(person).length)controls.append(valeButton("Enviar comprovante",()=>receiptDialog(person),"nhf-btn"));
       }
       detail.append(controls,makeTable(person),makeHistory(person));
       detail.dataset.loaded="1";
