@@ -473,3 +473,9 @@ body.central-operational .app-shell #main .nh-detail-workspace :is(.table-wrap,.
  body.central-operational .app-shell #main .nh-detail-metrics :is(strong,.stat-value){font-size:17px!important}
  body.central-operational .app-shell #main .nh-detail-workspace :is(.ab-tabs,.vf-tabs,.truck-nav){padding:8px!important}
 }
+
+/* Identidade circular autoral: a marca por módulo não recebe a caixa quadrada antiga. */
+body :is(.module-icon,.nh-start-tile-icon):has(>img[src*="/module-icon/"]){background:transparent!important;border:0!important;border-radius:50%!important;box-shadow:none!important;padding:0!important;overflow:hidden}
+body :is(.module-icon,.nh-start-tile-icon)>img[src*="/module-icon/"]{display:block;width:100%;height:100%;object-fit:contain;border-radius:50%}
+body :is(.brand-mark,.nhf-mark):has(>img[src*="/module-icon/"]){background:none!important}
+body.central-operational .brand>img[src*="/module-icon/"]{object-fit:contain;border:0!important;background:transparent!important;box-shadow:none!important;border-radius:50%}
