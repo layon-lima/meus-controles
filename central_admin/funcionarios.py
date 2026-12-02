@@ -1032,6 +1032,14 @@ def _receipt_pdf(account_id):
         headers.update({"X-Local-Token":json.loads(match.group(1)),"Origin":origin})
         conn.request("GET","/api/accounts/"+str(account_id)+"/pdf?receipt=1",headers=headers)
         res=conn.getresponse();data=res.read(30*1024*1024+1)
+        if res.status==404:
+            # O PDF pago pode estar somente no R2. Usar a rota original
+            # apenas se os dois caminhos registrados apontam ao mesmo PDF.
+            with closing(bridge.sqlite_accounts()) as db:
+                row=db.execute("SELECT c.pdf_conta,p.pdf_comprovante FROM contas c JOIN pagamentos p ON p.conta_id=c.id WHERE c.id=? AND TRIM(COALESCE(p.data_pagamento,''))<>''",(account_id,)).fetchone()
+            if row and row["pdf_conta"] and row["pdf_conta"]==row["pdf_comprovante"]:
+                conn.request("GET","/api/accounts/"+str(account_id)+"/pdf",headers=headers)
+                res=conn.getresponse();data=res.read(30*1024*1024+1)
         if res.status!=200 or not data.startswith(b"%PDF-") or len(data)>30*1024*1024:
             raise bridge.BridgeError("PDF do comprovante indisponível no Contas.")
         return data
