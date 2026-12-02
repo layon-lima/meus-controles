@@ -162,33 +162,25 @@
         body:JSON.stringify({funcionario_id:person.id,conta_id:Number(aid)})
       });
     }
-    const copy=valeButton("Copiar mensagem",async()=>{
-      try{await navigator.clipboard.writeText(message.value);status.textContent="Mensagem copiada. Cole na conversa do WhatsApp.";}
-      catch{message.focus();message.select();status.textContent="Pressione Ctrl+C para copiar a mensagem.";}
-    });
-    const open=valeButton("Abrir WhatsApp",()=>{
-      // Apenas abrir o compositor: o usuário confirma destinatário e envio.
-      window.open("https://wa.me/?text="+encodeURIComponent(message.value),"_blank","noopener,noreferrer");
-      status.textContent="Mensagem preparada no WhatsApp. Anexe o PDF deste pagamento se necessário.";
-    });
-    const share=valeButton("Compartilhar PDF + mensagem",async()=>{
+    const share=valeButton("Enviar mensagem + comprovante",async()=>{
       if(!file)return;
       const payload={files:[file],text:message.value};
       try{
         if(!navigator.share||!navigator.canShare?.(payload)){
-          status.textContent="O navegador não permite compartilhar o PDF diretamente. Copie a mensagem e baixe o PDF para anexar.";return;
+          status.textContent="O navegador não permite compartilhar o PDF e a mensagem juntos neste dispositivo.";return;
         }
         await navigator.share(payload);
         status.textContent="Compartilhamento entregue ao dispositivo. Confira o PDF e a mensagem no WhatsApp antes de enviar.";
-      }catch(err){if(err.name!=="AbortError")status.textContent="Não foi possível compartilhar. Use Copiar mensagem e Baixar PDF.";}
+      }catch(err){if(err.name!=="AbortError")status.textContent="Não foi possível compartilhar. Tente novamente ou abra o PDF.";}
     },"nhf-btn");
-    const download=valeButton("Baixar PDF",()=>{
+    const open=valeButton("Abrir PDF",()=>{
       if(!file)return;
       const url=URL.createObjectURL(file),a=e("a","");
-      a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();
+      a.href=url;a.target="_blank";a.rel="noopener noreferrer";
+      document.body.append(a);a.click();a.remove();
       setTimeout(()=>URL.revokeObjectURL(url),60000);
     });
-    const buttons=[copy,open,share,download];
+    const buttons=[share,open];
     function disable(){for(const b of buttons)b.disabled=true;}
     async function load(){
       const run=++serial,aid=choose.value;
@@ -211,18 +203,18 @@
         if(run!==serial||!dialog.isConnected)return;
         const name=displayName(person.nome).replace(/[<>:"/\\|?*\x00-\x1f]/g," ").slice(0,100);
         file=new File([blob],"Comprovante - "+name+" - "+result.date+".pdf",{type:"application/pdf"});
-        copy.disabled=false;open.disabled=false;download.disabled=false;
+        open.disabled=false;
         let native=false;try{native=!!(navigator.share&&navigator.canShare?.({files:[file],text:message.value}));}catch{}
         share.disabled=!native;
         status.textContent=(result.ids.length>1?"Pagamento composto: "+result.ids.length+" contas. ":"")+
           (result.warning?result.warning+" ":"")+
-          (native?"Confira a mensagem e compartilhe o PDF.":"Copie a mensagem e anexe o PDF no WhatsApp; compartilhamento direto indisponível neste navegador.");
+          (native?"Confira a mensagem e compartilhe o PDF.":"Compartilhamento direto indisponível neste navegador. O PDF pode ser aberto normalmente.");
       }catch(err){
         if(run!==serial||!dialog.isConnected)return;
         status.textContent=err.message;disable();
       }
     }
-    controls.append(share,copy,open,download);
+    controls.append(share,open);
     body.append(e("strong","","Selecione o pagamento"),choose,status,message,controls);
     choose.addEventListener("change",load);dialog.addEventListener("close",()=>{serial++;file=null;});
     disable();load();
@@ -275,7 +267,7 @@
   };
   function valeButton(label,fn,cls="nhf-mini"){
     const b=e("button",cls);b.type="button";b.addEventListener("click",fn);
-    const icons={"Enviar comprovante":"send","+ Adicionar vale":"plus","Gerar pagamento":"wallet","Confirmar pagamento":"sent","Copiar mensagem":"copy","Compartilhar PDF + mensagem":"share","Baixar PDF":"download","Abrir WhatsApp":"send","Fechar":"close"};
+    const icons={"Enviar comprovante":"send","+ Adicionar vale":"plus","Gerar pagamento":"wallet","Confirmar pagamento":"sent","Copiar mensagem":"copy","Compartilhar PDF + mensagem":"share","Enviar mensagem + comprovante":"send","Abrir PDF":"file","Baixar PDF":"download","Abrir WhatsApp":"send","Fechar":"close"};
     if(icons[label])b.append(staffIcon(icons[label]));
     b.append(document.createTextNode(label));return b;
   }
