@@ -208,7 +208,7 @@
       head.className+=" nh-controls-compact-head";
       intro.className="nh-controls-brand";
       intro.replaceChildren();
-      const logo=document.createElement("img");logo.src="/central/horizon-logo.svg?v=1";logo.alt="";
+      const logo=document.createElement("img");logo.src="/central/module-icon/"+(active||"inicio")+".svg?v=1";logo.alt="";
       const copy=document.createElement("div");note.textContent=active==="transportadoras"?"Gestão de fretes e comissões":"Gestão de controles e lançamentos";copy.append(h2,note);intro.append(logo,copy);
       const metrics=document.createElement("div");metrics.className="nh-controls-metrics";
       const counts=[[active==="transportadoras"?"Transportadoras":"Controles",all.length,"clipboard"],["Registros",all.reduce((n,x)=>n+Number(x.control.summary?.count||0),0),"list"],["Pastas",new Set(all.map(x=>x.board)).size,"folder"]];
@@ -411,7 +411,7 @@
     const top=document.querySelector(".workspace > .topbar .top-left");
     if(top&&!top.querySelector(".nh-detail-logo")){
       const logo=document.createElement("img");
-      logo.className="nh-detail-logo";logo.src="/central/horizon-logo.svg?v=1";logo.alt="";
+      logo.className="nh-detail-logo";logo.src="/central/module-icon/"+(active||"inicio")+".svg?v=1";logo.alt="";
       top.prepend(logo);
     }
     // O motor renderiza tanto de forma síncrona quanto depois das consultas.
@@ -571,7 +571,7 @@
           document.body.classList.toggle("nh-module-list",true);
           document.getElementById("pageTitle").textContent = "Relatórios";
           document.getElementById("crumb").textContent = "NOVO HORIZONTE / RELATÓRIOS";
-          main.innerHTML = '<section class="nh-module-head nh-controls-compact-head nh-report-head"><div class="nh-controls-brand"><img src="/central/horizon-logo.svg?v=1" alt=""><div><h2>Relatórios</h2><p>Consultas e exportações</p></div></div></section><section class="nh-report-actions"><button class="btn btn-primary" type="button" id="nh-export-report">Gerar relatório Excel de controles</button></section>';
+          main.innerHTML = '<section class="nh-module-head nh-controls-compact-head nh-report-head"><div class="nh-controls-brand"><img src="/central/module-icon/relatorios.svg?v=1" alt=""><div><h2>Relatórios</h2><p>Consultas e exportações</p></div></div></section><section class="nh-report-actions"><button class="btn btn-primary" type="button" id="nh-export-report">Gerar relatório Excel de controles</button></section>';
           document.getElementById("nh-export-report").addEventListener("click",
             () => this.reportExcelOpen());
         };
@@ -661,7 +661,7 @@
     title.textContent = "Documentos e comprovantes";
     const desc = document.createElement("p");
     desc.textContent = "Localize documentos, abra PDFs e comprovantes ou anexe e substitua arquivos usando o motor do CONTAS 4.";
-    const logo=document.createElement("img");logo.src="/central/horizon-logo.svg?v=1";logo.alt="";
+    const logo=document.createElement("img");logo.src="/central/module-icon/"+(active||"inicio")+".svg?v=1";logo.alt="";
     text.className="nh-controls-brand";const copy=document.createElement("div");
     title.textContent="Documentos";desc.textContent="PDFs e comprovantes";copy.append(title,desc);text.append(logo,copy);
     const importPDF = document.createElement("button");
