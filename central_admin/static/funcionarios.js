@@ -26,6 +26,37 @@
     if(text!==undefined)element.textContent=String(text);
     return element;
   }
+  // Ícones vetoriais consistentes, sem depender de caracteres ou fontes.
+  function staffIcon(name){
+    const paths={
+      settings:['M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8','M10 2h4l.6 2.7 2 .9 2.4-1.5 2.8 2.8-1.5 2.4.9 2 2.7.7v4l-2.7.6-.9 2 1.5 2.4-2.8 2.8-2.4-1.5-2 .9L14 26h-4l-.6-2.8-2-.9-2.4 1.5-2.8-2.8 1.5-2.4-.9-2L0 16v-4l2.8-.7.9-2-1.5-2.4L5 4.1l2.4 1.5 2-.9z'],
+      chevron:['m6 9 6 6 6-6'],
+      clock:['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18','M12 7v5l3 2'],
+      partial:['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18','M12 3v9h9'],
+      sent:['m5 12 4 4L19 6'],
+      paid:['m3 12 4 4L17 6','m12 15 2 2 7-7'],
+      send:['M22 2 9 15','m22 2-7 20-6-7-7-6z'],
+      plus:['M12 5v14M5 12h14'],
+      wallet:['M20 8V5H5a2 2 0 0 0 0 4h15a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a3 3 0 0 1-3-3V7','M22 13h-5a2 2 0 0 0 0 4h5'],
+      file:['M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z','M14 2v6h6','M8 13h8M8 17h5'],
+      copy:['M8 8h12v13H8z','M16 8V3H3v13h5'],
+      download:['M12 3v12m-5-5 5 5 5-5','M4 17v4h16v-4'],
+      share:['M12 16V3m-5 5 5-5 5 5','M5 12H3v9h18v-9h-2'],
+      close:['m6 6 12 12M18 6 6 18']
+    };
+    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    svg.classList.add("nhf-icon");svg.setAttribute("viewBox","0 0 24 24");
+    svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");
+    svg.setAttribute("stroke-width","1.7");svg.setAttribute("stroke-linecap","round");svg.setAttribute("stroke-linejoin","round");svg.setAttribute("aria-hidden","true");
+    const selected=paths[name]||paths.file;
+    if(name==="settings")svg.setAttribute("viewBox","-2 0 28 28");
+    for(const d of selected){const p=document.createElementNS(svg.namespaceURI,"path");p.setAttribute("d",d);svg.append(p);}
+    return svg;
+  }
+  function iconButton(name,label,fn,cls="nhf-icon-action"){
+    const b=e("button",cls);b.type="button";b.title=label;b.setAttribute("aria-label",label);
+    b.append(staffIcon(name));b.addEventListener("click",fn);return b;
+  }
   function setText(id,value){$(id).textContent=String(value??"—")}
   function initials(name){
     const words=String(name||"").trim().split(/\s+/);
@@ -208,8 +239,8 @@
       section.append(e("p","nhf-muted","Nenhum pagamento registrado para este funcionário."));
       return section;
     }
-    const table=e("table","nhf-open-table"),thead=e("thead"),heading=e("tr");
-    for(const title of ["Tipo","Descrição","Data do pagamento","Valor quitado","Comprovante"]){
+    const table=e("table","nhf-open-table nhf-paid-table"),thead=e("thead"),heading=e("tr");
+    for(const title of ["Tipo","Descrição","Data do pagamento","Valor quitado","Envio"]){
       heading.append(e("th","",title));
     }
     thead.append(heading);table.append(thead);
@@ -218,7 +249,7 @@
       const tr=e("tr",item.tipo==="Holerite"?"nhf-row-credit":item.tipo==="Vale"?"nhf-row-deduction":"");
       tr.append(e("td","nhf-type",item.tipo),e("td","",item.descricao),
         e("td","nhf-reference",safeDate(item.data)),e("td","nhf-value",br(item.valor)));
-      const action=e("td","");action.append(valeButton("Enviar",()=>receiptDialog(person,item.id)));tr.append(action);
+      const action=e("td","nhf-receipt-cell");action.append(iconButton("send","Enviar comprovante",()=>receiptDialog(person,item.id)));tr.append(action);
       body.append(tr);
     }
     table.append(body);section.append(table);
@@ -244,7 +275,10 @@
     return Number(raw).toFixed(2);
   };
   function valeButton(label,fn,cls="nhf-mini"){
-    const b=e("button",cls,label);b.type="button";b.addEventListener("click",fn);return b;
+    const b=e("button",cls);b.type="button";b.addEventListener("click",fn);
+    const icons={"Enviar comprovante":"send","+ Adicionar vale":"plus","Gerar pagamento":"wallet","Confirmar pagamento":"sent","Copiar mensagem":"copy","Compartilhar PDF + mensagem":"share","Baixar PDF":"download","Abrir WhatsApp":"send","Fechar":"close"};
+    if(icons[label])b.append(staffIcon(icons[label]));
+    b.append(document.createTextNode(label));return b;
   }
   function valeDialog(title){
     const old=$("nhfValeDialog");if(old){old.close();old.remove();}
@@ -591,7 +625,7 @@
     header.append(
       stat("Saldo a pagar ao funcionário",balance.pagar,"payable"),
       stat("Vales a descontar",balance.descontar,"deduct"),
-      e("span","nhf-chevron","⌄")
+      (()=>{const arrow=e("span","nhf-chevron");arrow.append(staffIcon("chevron"));return arrow;})()
     );
     const detail=e("div","nhf-staff-details");
     detail.hidden=true;
@@ -620,7 +654,7 @@
       state.openId=opening?person.id:null;
     });
     const top=e("div","nhf-staff-top");
-    const gear=e("button","nhf-staff-gear","⚙");gear.type="button";gear.title="Configurações do funcionário";gear.setAttribute("aria-label","Configurações de "+displayName(person.nome));gear.addEventListener("click",()=>staffSettings(person));
+    const gear=iconButton("settings","Configurações de "+displayName(person.nome),()=>staffSettings(person),"nhf-staff-gear");
     top.append(header,gear);card.append(top,detail);
     if(person.id===state.openId){
       loadDetails();detail.hidden=false;
@@ -708,7 +742,7 @@
   function monthlyIndicator(person){
     const p=person.pagamento_mes||{},status=p.estado||"none";
     const labels={none:"Nenhum pagamento do mês enviado",partial:"Pagamento do mês parcialmente enviado",sent:"Pagamento do mês enviado",paid:"Pagamento do mês quitado"};
-    const mark=e("span","nhf-month-status "+status,status==="paid"?"✓✓":status==="sent"?"✓":status==="partial"?"◐":"○");
+    const mark=e("span","nhf-month-status "+status);mark.append(staffIcon(status==="none"?"clock":status));
     mark.title=(labels[status]||labels.none)+(p.total?" · "+p.pagos+"/"+p.total+" quitados":"");
     mark.setAttribute("aria-label",mark.title);mark.setAttribute("role","img");
     return mark;
