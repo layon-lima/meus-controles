@@ -769,6 +769,74 @@ def _payment_quote(person,payload):
         "net":serial(credit-debit),"message":"\n".join(lines)}
 
 
+
+def _resend_quote(con,person,payload):
+    """Read-only reissue of a previously sent request; never allocate vales again."""
+    ids=_payment_ids(payload.get("ids"),True)
+    selected={a["id"]:a for a in person["holerites"]+person["outras_contas"]}
+    if not person["pix_cadastrado"]:
+        raise bridge.BridgeError("Cadastre a chave Pix antes de reenviar.")
+    if any(i not in selected or selected[i]["paga"] or not selected[i]["enviado"] for i in ids):
+        raise bridge.BridgeError("Selecione somente contas enviadas e ainda em aberto deste funcionário.")
+    placeholders=",".join("?" for _ in ids)
+    memberships=[dict(r) for r in con.execute(
+        "SELECT m.account_id,b.operation,b.employee_id,b.status,b.payload,b.message "
+        "FROM staff_payment_members m JOIN staff_payment_batches b ON b.operation=m.operation "
+        "WHERE m.account_id IN ("+placeholders+")",ids)]
+    if memberships:
+        operations={r["operation"] for r in memberships}
+        if len(operations)!=1 or len(memberships)!=len(ids):
+            raise bridge.BridgeError("Selecione um pagamento agrupado por vez, sem misturar com outros lançamentos.")
+        batch=memberships[0]
+        if batch["employee_id"]!=person["id"] or batch["status"]!="sent" or not bridge.staff_operation_applied(batch["operation"]):
+            raise bridge.BridgeError("Envio anterior ainda não confirmado. Retome a operação original.")
+        plan=json.loads(batch["payload"])
+        if set(ids)!={a["id"] for a in plan["accounts"]}:
+            raise bridge.BridgeError("Selecione todas as contas do pagamento original. Se parte já foi paga, confira no Contas antes de reenviar.")
+        if any(amount(selected[a["id"]]["valor"])!=amount(a["after"]) for a in plan["accounts"]):
+            raise bridge.BridgeError("Valores atuais divergem da solicitação original. Confira no Contas.")
+        # Preserve exact credits, discounts and net; reject changed Pix to avoid
+        # forwarding an outdated destination without review.
+        previous=str(batch["message"])
+        if previous.rsplit("PIX: ",1)[-1].strip()!=person["chave_pix"].strip():
+            raise bridge.BridgeError("A chave Pix mudou desde o envio original. Confira antes de reenviar.")
+        return {"ok":True,"message":previous,"net":plan["net"],"ids":ids}
+    # Older requests created outside Funcionários have no saved batch.
+    # Reconstruct only from the actual current net and recorded deductions.
+    _,installments=bridge.read_controls()
+    lookup={(int(v["control_id"]),int(v["id"])):v for v in installments}
+    discounts=[dict(r) for r in con.execute("SELECT * FROM discounts WHERE account_id IN ("+placeholders+") ORDER BY id",ids)]
+    if any(d["employee_id"]!=person["id"] or d["status"] not in ("reserved","error","settled") for d in discounts):
+        raise bridge.BridgeError("Descontos anteriores precisam de conferência.")
+    def brl(v):
+        return "R$ "+format(v,",.2f").replace(",","@").replace(".",",").replace("@",".")
+    net=sum((amount(selected[i]["valor"]) for i in ids),ZERO)
+    lines=["PAGAMENTO — "+person["nome"].upper(),"TOTAL: "+brl(net),""]
+    by_installment={}
+    for aid in ids:
+        a=selected[aid]
+        ds=[d for d in discounts if d["account_id"]==aid]
+        current=amount(a["valor"])
+        gross=current+sum((amount(d["amount"]) for d in ds),ZERO)
+        if ds and {amount(d["original_amount"]) for d in ds}!={gross}:
+            raise bridge.BridgeError("Descontos anteriores não conciliam com o valor em aberto.")
+        label=bridge.name_key(str(a.get("referencia") or "")+" "+str(a.get("observacoes") or ""))
+        kind="13º salário" if ("DECIMO" in label or "13º" in label or "13°" in label) else "Holerite"
+        month=a.get("competencia") or ""
+        title=(kind+" "+month[5:7]+"/"+month[:4] if month else a.get("referencia") or a.get("observacoes") or a.get("documento") or "Conta")
+        lines.append("+ "+brl(gross)+" — "+" ".join(str(title).split()))
+        for d in ds:
+            key=(int(d["control_id"]),int(d["vale_installment_id"]))
+            v=lookup.get(key,{})
+            title=str(v.get("title") or "Vale (parcela "+str(key[1])+")")
+            if v.get("installment_number"):title+=" · parcela "+str(v["installment_number"])
+            m=str(d["competence"]);title+=" · "+m[5:7]+"/"+m[:4]
+            by_installment[key]=(title,by_installment.get(key,(title,ZERO))[1]+amount(d["amount"]))
+    lines.extend("- "+brl(v)+" — "+title for title,v in by_installment.values() if v>ZERO)
+    lines.extend(["","","PIX: "+person["chave_pix"]])
+    return {"ok":True,"message":"\n".join(lines),"net":serial(net),"ids":ids}
+
+
 def _resume_payment(con,batch):
     operation=batch["operation"]
     plan=json.loads(batch["payload"])
@@ -872,6 +940,8 @@ def staff_payment(payload):
             if not batch:raise bridge.BridgeError("Envio não encontrado.")
             return _resume_payment(con,dict(batch))
         person=_payment_person(eid)
+        if action=="resend_quote":
+            return _resend_quote(con,person,payload)
         if action=="quote":
             return {"ok":True,**_payment_quote(person,payload)}
         if action=="send":
