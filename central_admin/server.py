@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import access
+from .module_icons import ICONS, module_icon
 from .core import snapshot
 from .performance import cached_snapshot
 from .operations_gateway import proxy
@@ -125,6 +126,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
+        if path.startswith("/module-icon/") and path.endswith(".svg"):
+            module = path[len("/module-icon/"):-4]
+            if module in ICONS:
+                self.respond(200, module_icon(module), "image/svg+xml", cache_control="public, max-age=86400")
+            else:
+                self.respond(404, {"ok":False,"erro":"Ícone não encontrado."})
+            return
         if path in ("/modules/funcionarios", "/modules/funcionarios/"):
             # Módulo nativo da Central: nenhum HTML, JS ou tela do Contas 4.
             if not self.authorized():
