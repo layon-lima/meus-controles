@@ -112,6 +112,91 @@
     }
     return result.sort((a,b)=>b.data.localeCompare(a.data)||Number(b.id)-Number(a.id));
   }
+  function receiptDialog(person,initial=null){
+    const {dialog,body}=valeDialog("Enviar comprovante — "+displayName(person.nome));
+    const payments=paidRows(person);
+    const choose=e("select",""),status=e("p","nhf-muted"),message=e("textarea","nhf-payment-message");
+    choose.setAttribute("aria-label","Pagamento realizado");
+    message.rows=12;message.hidden=true;
+    for(const p of payments){
+      const option=e("option","",safeDate(p.data)+" · "+p.descricao+" · "+br(p.valor));
+      option.value=String(p.id);choose.append(option);
+    }
+    if(initial)choose.value=String(initial);
+    const controls=e("div","nhf-vale-actions");
+    let file=null,serial=0;
+    async function request(path,aid){
+      return fetch("/central/api/funcionarios/comprovante"+path,{
+        method:"POST",credentials:"same-origin",cache:"no-store",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({funcionario_id:person.id,conta_id:Number(aid)})
+      });
+    }
+    const copy=valeButton("Copiar mensagem",async()=>{
+      try{await navigator.clipboard.writeText(message.value);status.textContent="Mensagem copiada. Cole na conversa do WhatsApp.";}
+      catch{message.focus();message.select();status.textContent="Pressione Ctrl+C para copiar a mensagem.";}
+    });
+    const open=valeButton("Abrir WhatsApp",()=>{
+      // Apenas abrir o compositor: o usuário confirma destinatário e envio.
+      window.open("https://wa.me/?text="+encodeURIComponent(message.value),"_blank","noopener,noreferrer");
+      status.textContent="Mensagem preparada no WhatsApp. Anexe o PDF deste pagamento se necessário.";
+    });
+    const share=valeButton("Compartilhar PDF + mensagem",async()=>{
+      if(!file)return;
+      const payload={files:[file],text:message.value};
+      try{
+        if(!navigator.share||!navigator.canShare?.(payload)){
+          status.textContent="O navegador não permite compartilhar o PDF diretamente. Copie a mensagem e baixe o PDF para anexar.";return;
+        }
+        await navigator.share(payload);
+        status.textContent="Compartilhamento entregue ao dispositivo. Confira o PDF e a mensagem no WhatsApp antes de enviar.";
+      }catch(err){if(err.name!=="AbortError")status.textContent="Não foi possível compartilhar. Use Copiar mensagem e Baixar PDF.";}
+    },"nhf-btn");
+    const download=valeButton("Baixar PDF",()=>{
+      if(!file)return;
+      const url=URL.createObjectURL(file),a=e("a","");
+      a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),60000);
+    });
+    const buttons=[copy,open,share,download];
+    function disable(){for(const b of buttons)b.disabled=true;}
+    async function load(){
+      const run=++serial,aid=choose.value;
+      file=null;disable();message.hidden=true;message.value="";
+      if(!aid){status.textContent="Nenhum pagamento registrado.";return;}
+      status.textContent="Conferindo pagamento e comprovante…";
+      try{
+        let response=await request("",aid),result=await response.json().catch(()=>({}));
+        if(!response.ok||!result.ok)throw new Error(result.erro||"Não foi possível conferir o pagamento.");
+        if(run!==serial||!dialog.isConnected)return;
+        message.value=result.message;message.hidden=false;
+        status.textContent=(result.ids.length>1?"Pagamento composto: "+result.ids.length+" contas. ":"")+(result.warning||"Carregando PDF completo…");
+        response=await request("/pdf",aid);
+        if(!response.ok){
+          const failure=await response.json().catch(()=>({}));
+          throw new Error(failure.erro||"Comprovante indisponível.");
+        }
+        const blob=await response.blob();
+        if(blob.type!=="application/pdf"||blob.size<5)throw new Error("PDF inválido.");
+        if(run!==serial||!dialog.isConnected)return;
+        const name=displayName(person.nome).replace(/[<>:"/\\|?*\x00-\x1f]/g," ").slice(0,100);
+        file=new File([blob],"Comprovante - "+name+" - "+result.date+".pdf",{type:"application/pdf"});
+        copy.disabled=false;open.disabled=false;download.disabled=false;
+        let native=false;try{native=!!(navigator.share&&navigator.canShare?.({files:[file],text:message.value}));}catch{}
+        share.disabled=!native;
+        status.textContent=(result.ids.length>1?"Pagamento composto: "+result.ids.length+" contas. ":"")+
+          (result.warning?result.warning+" ":"")+
+          (native?"Confira a mensagem e compartilhe o PDF.":"Copie a mensagem e anexe o PDF no WhatsApp; compartilhamento direto indisponível neste navegador.");
+      }catch(err){
+        if(run!==serial||!dialog.isConnected)return;
+        status.textContent=err.message;disable();
+      }
+    }
+    controls.append(share,copy,open,download);
+    body.append(e("strong","","Selecione o pagamento"),choose,status,message,controls);
+    choose.addEventListener("change",load);dialog.addEventListener("close",()=>{serial++;file=null;});
+    disable();load();
+  }
   function makeHistory(person){
     const data=paidRows(person);
     const section=e("section","nhf-detail-section nhf-open-only");
@@ -124,7 +209,7 @@
       return section;
     }
     const table=e("table","nhf-open-table"),thead=e("thead"),heading=e("tr");
-    for(const title of ["Tipo","Descrição","Data do pagamento","Valor quitado"]){
+    for(const title of ["Tipo","Descrição","Data do pagamento","Valor quitado","Comprovante"]){
       heading.append(e("th","",title));
     }
     thead.append(heading);table.append(thead);
@@ -133,6 +218,7 @@
       const tr=e("tr",item.tipo==="Holerite"?"nhf-row-credit":item.tipo==="Vale"?"nhf-row-deduction":"");
       tr.append(e("td","nhf-type",item.tipo),e("td","",item.descricao),
         e("td","nhf-reference",safeDate(item.data)),e("td","nhf-value",br(item.valor)));
+      const action=e("td","");action.append(valeButton("Enviar",()=>receiptDialog(person,item.id)));tr.append(action);
       body.append(tr);
     }
     table.append(body);section.append(table);
@@ -519,6 +605,7 @@
       if(person.id>0){
         if([...balance.holerites,...balance.contas].some(a=>a.enviado))
           controls.append(valeButton("Confirmar pagamento",()=>paymentDialog(person,true),"nhf-btn"));
+        if(paidRows(person).length)controls.append(valeButton("Enviar comprovante",()=>receiptDialog(person),"nhf-btn"));
         // Mensagens já enviadas não precisam de botão na ficha.
       }
       detail.append(controls,makeTable(person),makeHistory(person));
