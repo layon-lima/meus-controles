@@ -109,7 +109,7 @@ def rewrite_text(text, prefix, kind):
         # Identidade única dos motores legados, antes da primeira pintura.
         # Preservar ícones de status, ações, avatares e menu.
         if module in MODULES:
-            logo = "/central/horizon-logo.svg?v=1"
+            logo = "/central/module-icon/" + module + ".svg?v=1"
             old_image = re.escape(prefix + "/icons/brand.svg")
             text = re.sub(r'(<img\b[^>]*\bsrc\s*=\s*)(["\x27])' + old_image + r'\2',
                           lambda m: m.group(1) + m.group(2) + logo + m.group(2), text,
@@ -134,8 +134,8 @@ def rewrite_text(text, prefix, kind):
         # Script síncrono no HEAD: não mostrar o dashboard legado
         # antes de a rota real ser hidratada. Mantém CSP self sem inline JS.
         js = ('<script src="/central/route-preflight.js?v=20261123route1"></script>'
-              '<script defer src="/central/operations.js?v=20261127fretesmodal1"></script>'
-              '<script defer src="/central/launcher.js?v=20261124glass4"></script>')
+              '<script defer src="/central/operations.js?v=20261202moduleicons1"></script>'
+              '<script defer src="/central/launcher.js?v=20261202moduleicons1"></script>')
         if module == "contas":
             # A fila apenas coordena as PRÓPRIAS funções/validações do CONTAS 4.
             # Não reimplementa OCR, holerites, R2, sincronização nem cadastro.
@@ -148,8 +148,8 @@ def rewrite_text(text, prefix, kind):
             css += '<link rel="stylesheet" href="/central/holerites_vales.css?v=20261121a">'
             js += '<script defer src="/central/holerites_vales.js?v=20261125draft2"></script>'
         # O tema final deve vir DEPOIS de todas as folhas legadas e do módulo.
-        css += '<link rel="stylesheet" href="/central/horizon-theme.css?v=20261125detail3">'
-        css += '<link rel="icon" type="image/svg+xml" href="/central/horizon-logo.svg?v=1">'
+        css += '<link rel="stylesheet" href="/central/horizon-theme.css?v=20261202moduleicons1">'
+        css += '<link rel="icon" type="image/svg+xml" href="/central/module-icon/' + (module if module in MODULES else "inicio") + '.svg?v=1">'
         # Antes dos scripts legados, inclusive os que capturam fetch na carga.
         confirmation = ('<link rel="stylesheet" href="/central/confirm-actions.css?v=20261125draft2">'
                         '<script src="/central/confirm-actions.js?v=20261125draft2"></script>'
