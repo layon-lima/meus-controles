@@ -86,6 +86,12 @@ function renderDetails() {
 
 function goTo(section) {
   currentSection = section;
+  const module = ({inicio:"inicio",contas:"contas",notas:"recebimentos",vinculos:"vinculos"})[section] || "inicio";
+  const mark = "/central/module-icon/"+module+".svg?v=1";
+  const logo = document.querySelector(".brand-mark img");
+  const favicon = document.querySelector('link[rel="icon"]');
+  if(logo)logo.src=mark;
+  if(favicon)favicon.href=mark;
   const home = section === "inicio";
   el("homePanel").hidden = !home;
   el("detailPanel").hidden = home;
