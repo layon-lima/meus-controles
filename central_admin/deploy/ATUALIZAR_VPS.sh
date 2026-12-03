@@ -421,10 +421,13 @@ grep -Fq 'fiscalRequest("install"' "$APP/static/recebimentos.js" || fail "Instal
 grep -Fq 'def enroll(con,handler,p):' "$APP/fiscal_archive.py" || fail "Cadastro fiscal coletivo ausente."
 grep -Fq 'ultNSUNFe' "$APP/fiscal_bridge.ps1" || fail "Importacao de NSU do FSist ausente."
 grep -Fq 'data-action="fiscal-archive"' "$APP/static/recebimentos.html" || fail "Botao do arquivo fiscal ausente."
-grep -Fq 'data-rx-menu="rx-menu-orders"' "$APP/static/recebimentos.html" || fail "Menu compacto de pedidos ausente."
-grep -Fq 'rx-action-toggle rx-button-primary" data-rx-menu="rx-menu-notes"' "$APP/static/recebimentos.html" || fail "Receber NF-e deve ser a acao principal."
+grep -Fq 'data-action="register-menu"' "$APP/static/recebimentos.html" || fail "Dialogo de cadastro ausente."
+grep -Fq 'data-action="launch-menu" class="rx-button rx-tool-button rx-button-primary"' "$APP/static/recebimentos.html" || fail "Lancar deve ser a acao principal."
 grep -Fq 'data-action="quick-summary" class="rx-button rx-tool-button"' "$APP/static/recebimentos.html" || fail "Acesso direto ao resumo ausente."
-grep -Fq 'function closeActionMenus' "$APP/static/recebimentos.js" || fail "Controle dos menus de acoes ausente."
+grep -Fq 'function openWorkflow' "$APP/static/recebimentos.js" || fail "Dialogos de escolha ausentes."
+grep -Fq 'function openOrderRegistration' "$APP/static/recebimentos.js" || fail "Dialogo de cadastro de pedido ausente."
+grep -Fq 'function fiscalArchive(mode="sync")' "$APP/static/recebimentos.js" || fail "Separacao entre sincronizacao e consulta fiscal ausente."
+grep -Fq '.rx-workflow-choice' "$APP/static/recebimentos.css" || fail "Estilos dos dialogos de escolha ausentes."
 grep -Fq 'function openOrderActions' "$APP/static/recebimentos.js" || fail "Menu de acoes por duplo clique ausente."
 grep -Fq 'function openOrderFilter' "$APP/static/recebimentos.js" || fail "Filtros dos pedidos ausentes."
 grep -Fq 'data-order-row' "$APP/static/recebimentos.js" || fail "Linhas interativas ausentes."
@@ -435,7 +438,7 @@ grep -Fq 'rx-supplier-card' "$APP/static/recebimentos.js" \
   || fail "Cards individuais de fornecedores ausentes."
 grep -Fq 'search:"",expanded:new Set(),searchCollapsed:new Set()' "$APP/static/recebimentos.js" \
   || fail "Fornecedores nao iniciam recolhidos."
-grep -Fq '/central/recebimentos.css?v=20261203receivebar1' "$APP/static/recebimentos.html" \
+grep -Fq '/central/recebimentos.css?v=20261203workflow1' "$APP/static/recebimentos.html" \
   || fail "Versao compacta do CSS nao carregada."
 # Recebimentos: arrastar XML e selecionar arquivo usam a mesma previa.
 grep -Fq 'id="rx-xml-drop"' "$APP/static/recebimentos.html" \
@@ -629,8 +632,8 @@ curl -fsS --max-time 20 -H "Cookie: $COOKIE" -H 'Cache-Control: no-cache' \
 grep -Fq 'rx-compact-header' "$TMP/rx-page" || fail "Cabecalho antigo de Recebimentos no HTTPS."
 for asset in recebimentos.js recebimentos.css recebimentos_imports.js; do
   VERSION=20261125unit4
-  if [[ "$asset" == recebimentos.css ]]; then VERSION=20261203receivebar1; fi
-  if [[ "$asset" == recebimentos.js ]]; then VERSION=20261203summaryfilters2; fi
+  if [[ "$asset" == recebimentos.css ]]; then VERSION=20261203workflow1; fi
+  if [[ "$asset" == recebimentos.js ]]; then VERSION=20261203workflow1; fi
   grep -Fq "/central/$asset?v=$VERSION" "$TMP/rx-page" \
     || fail "Recebimentos usa recurso antigo: $asset."
   curl -fsS --max-time 15 -H 'Cache-Control: no-cache' \
