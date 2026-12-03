@@ -731,3 +731,48 @@ body.nh-scope-recebimentos .rx-xml-option:disabled .rx-xml-option-balance{color:
   body.nh-scope-recebimentos .rx-xml-focus-cell>strong{font-size:15px}
   body.nh-scope-recebimentos .rx-xml-option-heading{align-items:flex-start;flex-wrap:wrap}
 }
+
+
+/* Conferência compacta: produto e quantidade na mesma linha; pedido apenas uma vez. */
+body.nh-scope-recebimentos .rx-xml-review{gap:7px}
+body.nh-scope-recebimentos .rx-xml-review .rx-xml-document{padding:8px 11px;border-radius:6px}
+body.nh-scope-recebimentos .rx-xml-review .rx-xml-item{padding:9px 11px;border-radius:7px}
+body.nh-scope-recebimentos .rx-xml-item-head{gap:9px;margin-bottom:6px}
+body.nh-scope-recebimentos .rx-xml-item-title{gap:2px}
+body.nh-scope-recebimentos .rx-xml-item-title>strong{line-height:1.35}
+body.nh-scope-recebimentos .rx-xml-note-quantity{
+  min-width:0;display:flex;align-items:baseline;gap:7px;padding:0;background:transparent;color:#263444
+}
+body.nh-scope-recebimentos .rx-xml-note-quantity>span{font-size:10px;color:#536477}
+body.nh-scope-recebimentos .rx-xml-note-quantity>strong{font-size:20px;color:#263444;white-space:nowrap}
+body.nh-scope-recebimentos .rx-xml-link-grid{gap:4px;grid-template-columns:minmax(0,1fr)}
+body.nh-scope-recebimentos .rx-xml-link-heading{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:18px
+}
+body.nh-scope-recebimentos .rx-xml-link-heading>label:first-child{font-size:11px;font-weight:650;color:#536477}
+body.nh-scope-recebimentos .rx-xml-link-heading .rx-xml-no-order{font-size:11px;margin:0}
+body.nh-scope-recebimentos .rx-xml-picker{gap:3px}
+body.nh-scope-recebimentos .rx-xml-picker input[type="search"]{height:34px;min-height:34px;padding:5px 9px}
+body.nh-scope-recebimentos .rx-xml-picker input.is-linked{font-weight:700;color:#263444}
+body.nh-scope-recebimentos .rx-xml-suggestion{font-size:10px;line-height:1.25}
+body.nh-scope-recebimentos .rx-xml-focus{
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px 15px;margin:5px 0 0;padding:0
+}
+body.nh-scope-recebimentos .rx-xml-focus:empty{display:none}
+body.nh-scope-recebimentos .rx-xml-focus-cell,
+body.nh-scope-recebimentos .rx-xml-focus-cell.is-converted{
+  display:inline-flex;flex-direction:row;align-items:baseline;justify-content:flex-start;gap:5px;
+  border:0;padding:0;background:transparent;border-radius:0
+}
+body.nh-scope-recebimentos .rx-xml-focus-cell>span{font-size:11px;font-weight:500}
+body.nh-scope-recebimentos .rx-xml-focus-cell>strong{font-size:14px;line-height:1.35;white-space:nowrap}
+body.nh-scope-recebimentos .rx-xml-focus-cell.is-warning>strong{font-size:12px;color:#875b16}
+body.nh-scope-recebimentos .rx-xml-focus-cell.is-success>strong{color:#216343}
+body.nh-scope-recebimentos .rx-xml-focus-cell.is-danger>strong{color:#a32b38}
+body.nh-scope-recebimentos .rx-xml-status-note{font-size:11px;color:#536477}
+body.nh-scope-recebimentos .rx-xml-option{padding:6px 9px}
+@media(max-width:650px){
+  body.nh-scope-recebimentos .rx-xml-note-quantity{display:grid;gap:1px;text-align:right}
+  body.nh-scope-recebimentos .rx-xml-note-quantity>strong{font-size:17px}
+  body.nh-scope-recebimentos .rx-xml-focus{gap:4px 10px}
+}
