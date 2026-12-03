@@ -44,6 +44,15 @@ def connection():
           nonce TEXT NOT NULL DEFAULT '', requested TEXT NOT NULL DEFAULT '');
         CREATE TABLE IF NOT EXISTS jobs(
           digest TEXT PRIMARY KEY, expires INTEGER NOT NULL, owner TEXT DEFAULT '');
+        CREATE TABLE IF NOT EXISTS fiscal_devices(
+          id TEXT PRIMARY KEY, secret_hash TEXT UNIQUE NOT NULL, created INTEGER NOT NULL,
+          last_seen INTEGER NOT NULL DEFAULT 0, label TEXT NOT NULL DEFAULT '');
+        CREATE TABLE IF NOT EXISTS fiscal_runs(
+          id TEXT PRIMARY KEY, device TEXT NOT NULL, state TEXT NOT NULL,
+          created INTEGER NOT NULL, updated INTEGER NOT NULL, message TEXT NOT NULL DEFAULT '',
+          documents INTEGER NOT NULL DEFAULT 0, finished INTEGER NOT NULL DEFAULT 0,
+          total INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS fiscal_runs_state ON fiscal_runs(state,created);
         CREATE TABLE IF NOT EXISTS committed_batches(
           nonce TEXT PRIMARY KEY, owner TEXT NOT NULL, response_hash TEXT NOT NULL, result TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS documents(
@@ -198,7 +207,7 @@ def job(con, handler):
         raise PermissionError("Abra uma sincronização nova na Central.")
     d=digest(token[7:])
     j=con.execute("SELECT * FROM jobs WHERE digest=? AND expires>?",(d,int(time.time()))).fetchone()
-    if j is None: raise PermissionError("Autorização expirada. Baixe uma nova ponte.")
+    if j is None: raise PermissionError("Autorização expirada. Inicie uma nova sincronização na Central.")
     return d,j
 
 def enroll(con,handler,p):
@@ -326,6 +335,90 @@ def archive_search(con,q):
        (like,q.lstrip("0"))).fetchall()
     return {"notes":[dict(row) for row in rows]}
 
+# Canal de comandos restrito: o agente apenas recebe pedidos de sincronização.
+# Nenhum script, comando arbitrário ou credencial de certificado é recebido.
+def device_auth(con,handler):
+    token=handler.headers.get("Authorization","")
+    if not re.fullmatch(r"Bearer [A-Za-z0-9_-]{43}",token):
+        raise PermissionError("Ponte Windows não autorizada.")
+    row=con.execute("SELECT * FROM fiscal_devices WHERE secret_hash=?",(digest(token[7:]),)).fetchone()
+    if row is None: raise PermissionError("Ponte não autorizada. Reinstale pela Central.")
+    return row
+
+def expire_runs(con,now):
+    con.execute("UPDATE fiscal_runs SET state='expired',updated=?,message='A ponte não recebeu o pedido. Nenhuma nova consulta foi agendada.' WHERE state='queued' AND created<?",(now,now-120))
+    # Nunca reexecutar uma tarefa abandonada. Os bloqueios NSU continuam intactos.
+    con.execute("UPDATE fiscal_runs SET state='interrupted',updated=?,message='A ponte parou de informar progresso. Confira os lotes pendentes antes de tentar novamente.' WHERE state='running' AND created<?",(now,now-TOKEN_TTL-180))
+
+def request_run(con):
+    now=int(time.time())
+    expire_runs(con,now)
+    active=con.execute("SELECT * FROM fiscal_runs WHERE state IN ('queued','running') ORDER BY created DESC LIMIT 1").fetchone()
+    if active: return {"run":dict(active),"existing":True}
+    device=con.execute("SELECT * FROM fiscal_devices WHERE last_seen>? ORDER BY last_seen DESC LIMIT 1",(now-25,)).fetchone()
+    if device is None: raise ValueError("Ponte Windows desconectada. Instale ou abra a ponte no computador dos certificados.")
+    run=secrets.token_urlsafe(18)
+    con.execute("INSERT INTO fiscal_runs(id,device,state,created,updated,message) VALUES(?,?,'queued',?,?,?)",
+                (run,device["id"],now,now,"Aguardando ponte Windows…"))
+    return {"run":dict(con.execute("SELECT * FROM fiscal_runs WHERE id=?",(run,)).fetchone()),"existing":False}
+
+def agent_poll(con,handler,p):
+    dev=device_auth(con,handler)
+    now=int(time.time())
+    label=str(p.get("label") or "Windows")[:80]
+    con.execute("UPDATE fiscal_devices SET last_seen=?,label=? WHERE id=?",(now,label,dev["id"]))
+    expire_runs(con,now)
+    run=con.execute("SELECT * FROM fiscal_runs WHERE device=? AND state='queued' ORDER BY created LIMIT 1",(dev["id"],)).fetchone()
+    if run is None: return {"run":None}
+    token=secrets.token_urlsafe(32)
+    con.execute("INSERT INTO jobs(digest,expires) VALUES(?,?)",(digest(token),now+TOKEN_TTL))
+    con.execute("UPDATE fiscal_runs SET state='running',updated=?,message=? WHERE id=?",(now,"Ponte conectada. Preparando certificados…",run["id"]))
+    return {"run":{"id":run["id"],"token":token}}
+
+def agent_report(con,handler,p):
+    dev=device_auth(con,handler)
+    run_id=str(p.get("run",""))
+    row=con.execute("SELECT * FROM fiscal_runs WHERE id=? AND device=?",(run_id,dev["id"])).fetchone()
+    if row is None: raise PermissionError("Sincronização não pertence a esta ponte.")
+    if row["state"]!="running": return {"ok":True,"state":row["state"]}
+    state=str(p.get("state","running"))
+    if state not in ("running","completed","partial","failed"): raise ValueError("Estado inválido.")
+    message=str(p.get("message",""))[:500]
+    docs=max(row["documents"],min(10_000_000,max(0,int(p.get("documents",0)))))
+    total=max(row["total"],min(30,max(0,int(p.get("total",0)))))
+    finished=max(row["finished"],min(total,max(0,int(p.get("finished",0)))))
+    now=int(time.time())
+    con.execute("UPDATE fiscal_devices SET last_seen=? WHERE id=?",(now,dev["id"]))
+    con.execute("UPDATE fiscal_runs SET state=?,updated=?,message=?,documents=?,finished=?,total=? WHERE id=?",
+                (state,now,message,docs,finished,total,run_id))
+    return {"ok":True,"state":state}
+
+def bridge_status(con):
+    now=int(time.time())
+    expire_runs(con,now)
+    dev=con.execute("SELECT id,label,last_seen FROM fiscal_devices WHERE last_seen>0 ORDER BY last_seen DESC LIMIT 1").fetchone()
+    run=con.execute("SELECT * FROM fiscal_runs ORDER BY created DESC,rowid DESC LIMIT 1").fetchone()
+    online=bool(dev and dev["last_seen"]>now-25)
+    # Durante um lote a ponte pode estar ocupada em TLS por até 90 segundos.
+    if run and run["state"]=="running" and run["updated"]>now-240:
+        online=True
+    return {"online":online,"device":dict(dev) if dev else None,"run":dict(run) if run else None}
+
+def installer_zip(con):
+    now=int(time.time())
+    secret=secrets.token_urlsafe(32)
+    ident=secrets.token_urlsafe(18)
+    con.execute("INSERT INTO fiscal_devices(id,secret_hash,created) VALUES(?,?,?)",(ident,digest(secret),now))
+    root=Path(__file__).parent
+    install=(root/"fiscal_install.ps1").read_text(encoding="utf-8").replace("__DEVICE_SECRET__",secret)
+    buf=io.BytesIO()
+    with zipfile.ZipFile(buf,"w",zipfile.ZIP_DEFLATED) as z:
+        z.writestr("Instalar.ps1",install.encode("utf-8-sig"))
+        z.writestr("Ponte.ps1",(root/"fiscal_agent.ps1").read_text(encoding="utf-8").encode("utf-8-sig"))
+        z.writestr("Sincronizar.ps1",(root/"fiscal_bridge.ps1").read_text(encoding="utf-8").encode("utf-8-sig"))
+        z.writestr("Instalar.cmd",'@echo off\r\npowershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Instalar.ps1"\r\npause\r\n')
+    return buf.getvalue()
+
 def handle(handler):
     parsed_url=urlsplit(handler.path)
     if not parsed_url.path.startswith(PREFIX): return False
@@ -337,7 +430,21 @@ def handle(handler):
             with connection() as con:
                 result={"reserve":reserve,"commit":commit,"enroll":enroll}[action](con,handler,p)
             handler.respond(200,result);return True
+        if action in ("agent-poll","agent-report"):
+            if handler.command!="POST": raise ValueError("Método inválido.")
+            p=body(handler)
+            with connection() as con:
+                result=(agent_poll if action=="agent-poll" else agent_report)(con,handler,p)
+            handler.respond(200,result);return True
         if not handler.authorized(): raise PermissionError("Sessão não autorizada.")
+        if action in ("install","start") and handler.command=="POST":
+            if not access.trusted_origin(handler.headers.get("Origin","")): raise PermissionError("Origem não autorizada.")
+            body(handler)
+            with connection() as con:
+                result=installer_zip(con) if action=="install" else request_run(con)
+            if action=="install": handler.respond(200,result,"application/zip")
+            else: handler.respond(200,result)
+            return True
         if action=="bridge" and handler.command=="POST":
             if not access.trusted_origin(handler.headers.get("Origin","")): raise PermissionError("Origem não autorizada.")
             body(handler)
@@ -356,7 +463,9 @@ def handle(handler):
         if handler.command!="GET": raise ValueError("Método inválido.")
         args=parse_qs(parsed_url.query)
         with connection() as con:
-            if action=="status":
+            if action=="bridge-status":
+                result=bridge_status(con)
+            elif action=="status":
                 result={"notes":con.execute("SELECT count(*) FROM notes").fetchone()[0],
                     "complete":con.execute("SELECT count(*) FROM notes WHERE complete=1").fetchone()[0],
                     "actors":[dict(x) for x in con.execute("SELECT a.*,coalesce(p.name,\'\') AS name FROM actors a LEFT JOIN fiscal_profiles p ON p.owner=a.owner ORDER BY p.name,a.owner")],
