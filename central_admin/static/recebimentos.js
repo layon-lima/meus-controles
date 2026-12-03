@@ -641,8 +641,94 @@
       toast("Excel gerado.");
     }catch(e){toast(e.message,true)}
   }
+  const FISCAL="/central/api/recebimentos/fiscal/";
+  async function fiscalRequest(path,options={}){
+    const response=await fetch(FISCAL+path,{credentials:"same-origin",cache:"no-store",...options});
+    if(!response.ok){
+      const error=await response.json().catch(()=>({}));
+      throw new Error(error.erro||"Não foi possível acessar o arquivo fiscal.");
+    }
+    return response;
+  }
+  function downloadFiscal(blob,name){
+    const url=URL.createObjectURL(blob),a=document.createElement("a");
+    a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }
+  async function fiscalBridge(){
+    const response=await fiscalRequest("bridge",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+    downloadFiscal(await response.blob(),"Central-Fiscal.zip");
+    toast("Extraia o ZIP no Windows e execute Sincronizar.cmd. Autorização válida por 2 horas.");
+  }
+  function fiscalArchive(){
+    const view=dialog("Arquivo fiscal NF-e","Pesquisa somente no banco da Central, sem consulta à SEFAZ.",
+      '<div class="rx-form-grid"><label class="rx-field wide"><span>Pesquisar NF-e</span><input type="search" id="rx-fiscal-query" placeholder="Número da NF-e, chave, fornecedor ou produto" autocomplete="off"></label></div>'+
+      '<div class="rx-inline-actions"><button type="button" class="rx-button rx-button-primary" id="rx-fiscal-find">Pesquisar</button>'+
+      '<button type="button" class="rx-button" id="rx-fiscal-sync">Sincronizar XML</button>'+
+      '<button type="button" class="rx-button" id="rx-fiscal-update">Atualizar situação</button></div>'+
+      '<p id="rx-fiscal-status" class="secondary-text" aria-live="polite"></p><div id="rx-fiscal-results"></div>',null,"", "summary");
+    // O variante summary insere uma barra própria de Excel, não usada no arquivo fiscal.
+    view.form.querySelector(".rx-summary-toolbar")?.remove();
+    const query=view.body.querySelector("#rx-fiscal-query"),list=view.body.querySelector("#rx-fiscal-results");
+    const info=view.body.querySelector("#rx-fiscal-status");
+    let serial=0;
+    const error=e=>toast(e.message,true);
+    const update=async()=>{
+      const st=await (await fiscalRequest("status")).json();
+      if(!info.isConnected)return;
+      info.textContent=st.notes+" NF-e armazenada(s) · "+st.complete+" com XML completo."+
+        (st.actors.length?" Último NSU: "+st.actors.map(a=>a.owner+" / "+a.nsu+" (cStat "+(a.last_status??"—")+")").join(" · "):" Nenhuma sincronização realizada.")+
+        (st.pending.length?" Há lote ou consulta pendente; recuperar no Windows antes de novas consultas.":"");
+    };
+    const showNote=async(note)=>{
+      const params=new URLSearchParams({owner:note.owner,key:note.key44});
+      const full=await (await fiscalRequest("detail?"+params)).json();
+      if(!list.isConnected)return;
+      const details=full.details||{},products=details.items||[];
+      list.innerHTML='<div class="rx-preview"><article class="rx-preview-item"><strong>NF-e '+esc(full.number)+' · '+esc(full.issuer)+'</strong>'+
+        '<small>Emitente: '+esc(full.issuer_id)+' · Emissão: '+esc(dateBr(full.issued))+' · Total: '+money(full.total)+'</small>'+
+        '<small>Chave: '+esc(full.key44)+'</small><small>Titular consultado: '+esc(full.owner)+'</small>'+
+        (details.recipient?'<small>Destinatário: '+esc(details.recipient)+' · '+esc(details.recipient_id)+'</small>':'')+
+        '<small>'+esc(full.complete?"XML completo disponível":"Somente resumo disponibilizado pela SEFAZ; itens indisponíveis.")+'</small></article>'+
+        products.map(p=>'<article class="rx-preview-item"><strong>'+esc(p.xProd)+'</strong><small>Código: '+esc(p.cProd)+' · NCM: '+esc(p.NCM)+' · CFOP: '+esc(p.CFOP)+'</small><small>'+esc(qty(p.qCom))+' '+esc(p.uCom)+' · Unitário: '+money(p.vUnCom)+' · Total: '+money(p.vProd)+'</small></article>').join("")+'</div>'+
+        '<div class="rx-inline-actions"><button type="button" class="rx-button" id="rx-fiscal-back">Voltar à pesquisa</button>'+
+        (full.complete?'<button type="button" class="rx-button" id="rx-fiscal-download">Baixar XML</button><button type="button" class="rx-button rx-button-primary" id="rx-fiscal-use">Conferir recebimento</button>':'')+'</div>';
+      list.querySelector("#rx-fiscal-back").addEventListener("click",()=>find().catch(error));
+      const xml=async()=>await (await fiscalRequest("xml?"+params)).blob();
+      list.querySelector("#rx-fiscal-download")?.addEventListener("click",async()=>{
+        try{downloadFiscal(await xml(),full.key44+".xml")}catch(e){error(e)}
+      });
+      list.querySelector("#rx-fiscal-use")?.addEventListener("click",async()=>{
+        try{
+          const file=new File([await xml()],full.key44+".xml",{type:"application/xml"});
+          if(!list.isConnected)return;
+          closeDialog();
+          await window.NHReceivingImports.importXML(ui,file);
+        }catch(e){error(e)}
+      });
+    };
+    const find=async()=>{
+      const current=++serial,q=query.value.trim();
+      if(!q){list.textContent="Digite um número, chave, fornecedor ou produto.";return}
+      list.textContent="Pesquisando na base local…";
+      const data=await (await fiscalRequest("search?"+new URLSearchParams({q}))).json();
+      if(current!==serial||!list.isConnected)return;
+      if(!data.notes.length){list.textContent="Nenhuma NF-e encontrada no arquivo local.";return}
+      list.innerHTML='<div class="rx-preview">'+data.notes.map((n,i)=>
+        '<article class="rx-preview-item"><strong>NF-e '+esc(n.number)+' · '+esc(n.issuer)+'</strong>'+
+        '<small>'+esc(dateBr(n.issued))+' · '+money(n.total)+' · '+esc(n.complete?"XML completo":"Resumo")+'</small>'+
+        '<small>'+esc(n.key44)+'</small><button type="button" class="rx-button" data-fiscal-index="'+i+'">Ver dados</button></article>').join("")+'</div>';
+      list.querySelectorAll("[data-fiscal-index]").forEach(btn=>btn.addEventListener("click",()=>showNote(data.notes[Number(btn.dataset.fiscalIndex)]).catch(error)));
+    };
+    view.body.querySelector("#rx-fiscal-find").addEventListener("click",()=>find().catch(error));
+    query.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();find().catch(error)}});
+    view.body.querySelector("#rx-fiscal-sync").addEventListener("click",()=>fiscalBridge().catch(error));
+    view.body.querySelector("#rx-fiscal-update").addEventListener("click",()=>update().catch(error));
+    update().catch(error);
+  }
   async function handleAction(button){
     const id=Number(button.dataset.id),action=button.dataset.action;
+    if(action==="fiscal-archive")return fiscalArchive();
     if(action==="new-item")return openItem(null);
     if(action==="edit-item")return openItem(items().find(x=>x.id===id));
     if(action==="receive")return openReceipt(items().find(x=>x.id===id));
