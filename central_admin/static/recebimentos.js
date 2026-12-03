@@ -240,17 +240,20 @@
     if(anchor?.isConnected&&anchor.matches("[data-order-filter]"))anchor.setAttribute("aria-expanded","false");
     if(restoreFocus&&anchor?.isConnected)anchor.focus({preventScroll:true});
   }
+  function orderPopupPosition(x,y,w,h,vw,vh){
+    const margin=8;
+    return {left:Math.max(margin,Math.min(x,vw-w-margin)),top:Math.max(margin,Math.min(y,vh-h-margin))};
+  }
   function positionOrderPopup(x,y){
     if(!orderPopup)return;
-    const margin=8;
-    const w=orderPopup.offsetWidth,h=orderPopup.offsetHeight;
-    orderPopup.style.left=Math.max(margin,Math.min(x,window.innerWidth-w-margin))+"px";
-    orderPopup.style.top=Math.max(margin,Math.min(y,window.innerHeight-h-margin))+"px";
+    const rowActions=orderPopup.classList.contains("rx-row-actions-popup");
+    const pos=orderPopupPosition(x+(rowActions?5:0),y+(rowActions?5:0),orderPopup.offsetWidth,orderPopup.offsetHeight,window.innerWidth,window.innerHeight);
+    orderPopup.style.left=pos.left+"px";orderPopup.style.top=pos.top+"px";
   }
   function makeOrderPopup(anchor,html,x,y,label){
     closeOrderPopup();closeActionMenus();
     const panel=document.createElement("div");
-    panel.className="rx-order-popup";
+    panel.className="rx-order-popup"+(anchor.matches("[data-order-row],[data-receipt-row]")?" rx-row-actions-popup":"");
     panel.setAttribute("role","dialog");panel.setAttribute("aria-label",label);
     panel.innerHTML=html;document.body.append(panel);
     orderPopup=panel;orderAnchor=anchor;
@@ -534,8 +537,8 @@
     const panel=makeOrderPopup(row,
       '<header class="rx-order-popup-head"><strong>NF-e '+esc(r.invoice_number)+'</strong><small>'+esc(r.supplier||"Emitente não identificado")+' · '+esc(r.product)+'</small></header>'+
       '<div class="rx-order-popup-actions">'+
-      (r.gfarm_status==="NAO_ENVIADO"?'<button type="button" class="rx-button" data-action="gfarm" data-id="'+id+'">Enviar ao GFARM</button>':"")+
-      '<button type="button" class="rx-button" data-action="edit-receipt" data-id="'+id+'"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m14 5 5 5M4 20l4-1 12-12-4-4L4 15z"/></svg>Editar recebimento</button></div>',x,y,"Ações da nota recebida");
+      (r.gfarm_status==="NAO_ENVIADO"?'<button type="button" class="rx-button" data-action="gfarm" data-id="'+id+'"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 9 15M22 2l-7 20-4-9-9-4 20-7z"/></svg><span>Enviar ao GFARM</span></button>':"")+
+      '<button type="button" class="rx-button" data-action="edit-receipt" data-id="'+id+'"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m14 5 5 5M4 20l4-1 12-12-4-4L4 15z"/></svg><span>Editar recebimento</span></button></div>',x,y,"Ações da nota recebida");
     panel.querySelector("button")?.focus({preventScroll:true});
   }
   const noteCheckKey=r=>{const key=String(r.access_key||"").trim();return /^\d{44}$/.test(key)?"nfe:"+key:"receipt:"+String(r.id)};
