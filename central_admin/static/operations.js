@@ -410,6 +410,43 @@
     root.append(header,workspace);
     root.classList.add("nh-detail-layout");
   }
+  // Recolher somente a apresentação; o filtro e os checkboxes do motor ficam intactos.
+  const reviewCollapsedByPreview=new WeakMap();
+  function mountReviewGroups(app){
+    if(active!=="transportadoras")return;
+    const preview=app.s.truckReviewPreview;
+    const table=document.querySelector("#truck-panel-checks .truck-review-table");
+    if(!preview||!table)return;
+    let collapsed=reviewCollapsedByPreview.get(preview);
+    if(!collapsed){collapsed=new Set();reviewCollapsedByPreview.set(preview,collapsed);}
+    table.querySelectorAll("tr.truck-review-group").forEach((header,index)=>{
+      if(header.querySelector(".nh-review-group-toggle"))return;
+      const cell=header.querySelector("th");
+      if(!cell)return;
+      const key=index+":"+header.getAttribute("data-review-category");
+      const rows=[];
+      for(let row=header.nextElementSibling;row?.classList.contains("truck-review-row");row=row.nextElementSibling)rows.push(row);
+      const button=document.createElement("button");
+      button.type="button";button.className="nh-review-group-toggle";
+      const arrow=document.createElement("span");arrow.className="nh-review-group-arrow";arrow.setAttribute("aria-hidden","true");
+      const label=document.createElement("span");label.className="nh-review-group-label";
+      while(cell.firstChild)label.append(cell.firstChild);
+      button.append(arrow,label);cell.append(button);
+      const paint=()=>{
+        const closed=collapsed.has(key);
+        button.setAttribute("aria-expanded",String(!closed));
+        button.title=closed?"Expandir categoria":"Recolher categoria";
+        header.classList.toggle("nh-review-group-collapsed",closed);
+        rows.forEach(row=>row.classList.toggle("nh-review-row-collapsed",closed));
+      };
+      header.addEventListener("click",()=>{
+        if(collapsed.has(key))collapsed.delete(key);else collapsed.add(key);
+        paint();
+      });
+      paint();
+    });
+  }
+
   function installDetailLayout(app){
     const main=document.getElementById("main");
     if(!main?.querySelector)return;
@@ -422,10 +459,11 @@
     // O motor renderiza tanto de forma síncrona quanto depois das consultas.
     // Observar apenas a área principal cobre trocas de aba, busca e reabertura.
     if(typeof MutationObserver==="function"){
-      const observer=new MutationObserver(()=>{mountDetailLayout(app);mountFreightSwitch(app);});
+      const observer=new MutationObserver(()=>{mountDetailLayout(app);mountFreightSwitch(app);mountReviewGroups(app);});
       observer.observe(main,{childList:true,subtree:true});
     }
     mountDetailLayout(app);
+    mountReviewGroups(app);
   }
 
   // Transportadoras é o próprio livro de fretes. Resolver o controle pelo
@@ -644,6 +682,7 @@
       const rendered=originalRender.apply(this,arguments);
       mountDetailLayout(this);
       mountFreightSwitch(this);
+      mountReviewGroups(this);
       close();
       releaseEntryAfterRealRender(this);
       return rendered;
