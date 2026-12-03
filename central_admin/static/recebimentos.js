@@ -540,6 +540,46 @@
   }
   const noteCheckKey=r=>{const key=String(r.access_key||"").trim();return /^\d{44}$/.test(key)?"nfe:"+key:"receipt:"+String(r.id)};
   function resetNoteCheck(){store.checkingNotes=false;store.checkedNotes.clear()}
+  // Conferência rápida: a busca recebe a próxima digitação, sem roubar
+  // o foco de campos editáveis, atalhos, formulários ou filtros abertos.
+  function noteReviewActive(){
+    return store.checkingNotes&&store.tab==="notas"&&!!store.data&&!store.busy&&!modal&&!orderPopup&&!columnGesture&&
+      !document.querySelector(".nh-confirm-dialog,#nh-draft-dock");
+  }
+  function editableForReview(target){
+    return !!(target?.isContentEditable||target?.closest?.("textarea,select,[contenteditable]:not([contenteditable='false']),[role='textbox'],[role='combobox'],input:not([type]),input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]):not([type=image]):not([type=hidden])"));
+  }
+  function noteReviewSearch(fresh=false){
+    const search=$("#rx-search");
+    if(!search||search.disabled)return null;
+    if(fresh&&search.value!==""){
+      search.value="";
+      search.dispatchEvent(new Event("input",{bubbles:true}));
+    }
+    search.focus({preventScroll:true});
+    search.setSelectionRange(search.value.length,search.value.length);
+    return search;
+  }
+  function reviewTypingKey(e){
+    if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||e.key==="Dead"||e.key==="Process")return false;
+    if(editableForReview(e.target)||editableForReview(document.activeElement))return false;
+    // Preservar o acionamento nativo de botões/checkboxes pela barra de espaço.
+    if(e.key===" "&&e.target?.closest?.("button,input,[role='button'],a"))return false;
+    return e.key==="Backspace"||Array.from(e.key||"").length===1;
+  }
+  document.addEventListener("keydown",e=>{
+    if(!noteReviewActive()||!reviewTypingKey(e))return;
+    const search=noteReviewSearch();
+    if(!search)return;
+    e.preventDefault();
+    const end=search.value.length;
+    if(e.key==="Backspace"){
+      const chars=Array.from(search.value);chars.pop();search.value=chars.join("");
+      search.setSelectionRange(search.value.length,search.value.length);
+    }else search.setRangeText(e.key,end,end,"end");
+    search.dispatchEvent(new Event("input",{bubbles:true}));
+  });
+
   function refreshNoteChecks(){
     const visible=new Set();
     document.querySelectorAll("[data-note-check]").forEach(box=>{
@@ -1445,14 +1485,17 @@
   document.addEventListener("change",e=>{
     if(!store.checkingNotes||store.tab!=="notas"||!e.target.matches("[data-note-check]"))return;
     const key=e.target.dataset.noteCheck;
-    if(e.target.checked)store.checkedNotes.add(key);else store.checkedNotes.delete(key);
+    const marked=e.target.checked;
+    if(marked)store.checkedNotes.add(key);else store.checkedNotes.delete(key);
     refreshNoteChecks();
+    // Cada nota marcada encerra a pesquisa anterior; as marcações continuam.
+    if(marked)noteReviewSearch(true);
   });
   document.addEventListener("click",e=>{
     if(e.target.closest("[data-note-review-toggle]")){
       if(modal||store.busy||store.tab!=="notas")return;
       if(store.checkingNotes)resetNoteCheck();else store.checkingNotes=true;
-      render();return;
+      render();if(store.checkingNotes)noteReviewSearch();return;
     }
     if(e.target.closest("[data-note-review-clear]")){
       if(modal||store.busy||!store.checkingNotes)return;
