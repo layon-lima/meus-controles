@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <link rel="stylesheet" href="/central/confirm-actions.css?v=20261125draft2">
+  <script src="/central/confirm-actions.js?v=20261125draft2"></script>
+  <link rel="stylesheet" href="/central/form-drafts.css?v=20261203focus3">
+  <script src="/central/form-drafts.js?v=20261203focus3"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f1f6fc">
+  <meta name="color-scheme" content="light">
+  <title>Recebimentos · Central Novo Horizonte</title>
+  <link rel="stylesheet" href="/central/recebimentos.css?v=20261203rowmenu1">
+  <link rel="stylesheet" href="/central/launcher.css?v=20261120g">
+  <link rel="stylesheet" href="/central/horizon-theme.css?v=20261202moduleicons1">
+  <link rel="icon" type="image/svg+xml" href="/central/module-icon/recebimentos.svg?v=1">
+  <script src="/central/recebimentos_imports.js?v=20261203xmlreview3" defer></script>
+  <script src="/central/recebimentos.js?v=20261203rowmenu1" defer></script>
+  <script src="/central/launcher.js?v=20261202moduleicons1" defer></script>
+</head>
+<body class="central-operational nh-scope-recebimentos nh-native-screen">
+  <main id="rx-app" class="rx-app">
+    <header class="rx-page-header rx-compact-header">
+      <div class="rx-title">
+        <img class="rx-brand-logo" src="/central/module-icon/recebimentos.svg?v=1" alt="" width="42" height="42">
+        <div><h1>Recebimentos</h1><p>Pedidos e notas fiscais</p></div>
+      </div>
+      <div id="rx-metrics" class="rx-metrics" aria-label="Indicadores de recebimentos"></div>
+      <div class="rx-header-actions">
+        <label class="rx-control-picker" for="rx-control">
+          <span class="rx-search-label">Controle de recebimentos</span>
+          <select id="rx-control" disabled><option>Carregando…</option></select>
+        </label>
+        <button type="button" data-action="rename-control" class="rx-button rx-button-ghost">Renomear</button>
+        <button type="button" id="rx-refresh" class="rx-button rx-button-ghost">Atualizar</button>
+      </div>
+    </header>
+    <section id="rx-status" class="rx-status" role="status" aria-live="polite">Carregando recebimentos…</section>
+    <section id="rx-content" class="rx-workspace" hidden>
+      <div class="rx-section-head">
+        <h2>Visão geral</h2>
+        <nav class="rx-tabs" aria-label="Áreas de recebimentos">
+          <button type="button" data-tab="pedidos" class="rx-tab is-active" aria-current="page">Pedidos e produtos</button>
+          <button type="button" data-tab="notas" class="rx-tab">Notas recebidas</button>
+          <button type="button" data-tab="pendentes" class="rx-tab">Sem pedido (XML)</button>
+        </nav>
+      </div>
+      <div class="rx-toolbar">
+        <div class="rx-actions rx-workflow-actions">
+          <button type="button" data-action="launch-menu" class="rx-button rx-tool-button rx-button-primary"><svg class="rx-tool-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span>Lançar</span></button>
+          <button type="button" data-action="register-menu" class="rx-button rx-tool-button"><svg class="rx-tool-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Cadastrar</span></button>
+          <button type="button" data-action="fiscal-archive" class="rx-button rx-tool-button"><svg class="rx-tool-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7a8 8 0 0 0-14-2L3 8m0-5v5h5M4 17a8 8 0 0 0 14 2l3-3m0 5v-5h-5"/></svg><span>Sincronizar notas</span></button>
+        </div>
+      </div>
+      <div class="rx-filterbar">
+        <div class="rx-filters">
+          <label class="rx-search-label" for="rx-search">Pesquisar pedidos, notas e fornecedores</label>
+          <svg class="rx-search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg>
+          <input id="rx-search" type="search" placeholder="Pesquisar pedido, fornecedor, produto ou nota fiscal…" autocomplete="off">
+        </div>
+        <div class="rx-report-tools">
+          <button type="button" data-action="quick-summary" class="rx-button rx-tool-button"><svg class="rx-tool-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V4h16v16zM8 15v-3m4 3V8m4 7v-5"/></svg><span>Resumo rápido</span></button>
+        <button type="button" data-action="export" class="rx-button rx-export">↓ Exportar Excel</button>
+        </div>
+      </div>
+      <section id="rx-results" class="rx-results" aria-live="off"></section>
+    </section>
+  </main>
+  <div id="rx-notifications" class="rx-notifications" aria-live="polite"></div>
+  <div id="rx-xml-drop" class="rx-xml-drop" hidden aria-hidden="true"><div>Solte os PDFs de pedido ou o XML da NF-e aqui</div></div>
+  <div id="rx-dialog-layer"></div>
+</body>
+</html>
