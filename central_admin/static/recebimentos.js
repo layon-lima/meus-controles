@@ -549,13 +549,9 @@
   function editableForReview(target){
     return !!(target?.isContentEditable||target?.closest?.("textarea,select,[contenteditable]:not([contenteditable='false']),[role='textbox'],[role='combobox'],input:not([type]),input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]):not([type=image]):not([type=hidden])"));
   }
-  function noteReviewSearch(fresh=false){
+  function noteReviewSearch(){
     const search=$("#rx-search");
     if(!search||search.disabled)return null;
-    if(fresh&&search.value!==""){
-      search.value="";
-      search.dispatchEvent(new Event("input",{bubbles:true}));
-    }
     search.focus({preventScroll:true});
     search.setSelectionRange(search.value.length,search.value.length);
     return search;
@@ -1488,8 +1484,8 @@
     const marked=e.target.checked;
     if(marked)store.checkedNotes.add(key);else store.checkedNotes.delete(key);
     refreshNoteChecks();
-    // Cada nota marcada encerra a pesquisa anterior; as marcações continuam.
-    if(marked)noteReviewSearch(true);
+    // Retomar a busca sem apagar o texto nem alterar o filtro atual.
+    if(marked)noteReviewSearch();
   });
   document.addEventListener("click",e=>{
     if(e.target.closest("[data-note-review-toggle]")){
