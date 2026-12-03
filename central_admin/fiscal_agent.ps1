@@ -33,7 +33,7 @@ try {
     while ($true) {
         try {
             $syntaxOK=Test-FiscalWorker
-            $reply=Agent-Post 'agent-poll' @{label=$env:COMPUTERNAME;version='20261203.2';syntax_ok=$syntaxOK}
+            $reply=Agent-Post 'agent-poll' @{label=$env:COMPUTERNAME;version='20261203.3';syntax_ok=$syntaxOK}
             if ($reply.run) {
                 $runId=[string]$reply.run.id
                 $runToken=[string]$reply.run.token
