@@ -23,6 +23,7 @@ WAIT = 3900  # margem de 5 min sobre a janela de 1 hora
 MAX_BODY = 32_000_000
 MAX_DOC = 4_000_000
 TOKEN_TTL = 7200
+BRIDGE_VERSION = "20261203.2"
 DB = Path(os.environ.get("CENTRAL_FISCAL_DB", "/central-data/fiscal_nfe.db"))
 
 @contextmanager
@@ -47,6 +48,9 @@ def connection():
         CREATE TABLE IF NOT EXISTS fiscal_devices(
           id TEXT PRIMARY KEY, secret_hash TEXT UNIQUE NOT NULL, created INTEGER NOT NULL,
           last_seen INTEGER NOT NULL DEFAULT 0, label TEXT NOT NULL DEFAULT '');
+        CREATE TABLE IF NOT EXISTS fiscal_device_validation(
+          device TEXT PRIMARY KEY, version TEXT NOT NULL, ready INTEGER NOT NULL,
+          message TEXT NOT NULL, checked INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS fiscal_runs(
           id TEXT PRIMARY KEY, device TEXT NOT NULL, state TEXT NOT NULL,
           created INTEGER NOT NULL, updated INTEGER NOT NULL, message TEXT NOT NULL DEFAULT '',
@@ -355,8 +359,10 @@ def request_run(con):
     expire_runs(con,now)
     active=con.execute("SELECT * FROM fiscal_runs WHERE state IN ('queued','running') ORDER BY created DESC LIMIT 1").fetchone()
     if active: return {"run":dict(active),"existing":True}
-    device=con.execute("SELECT * FROM fiscal_devices WHERE last_seen>? ORDER BY last_seen DESC LIMIT 1",(now-25,)).fetchone()
-    if device is None: raise ValueError("Ponte Windows desconectada. Instale ou abra a ponte no computador dos certificados.")
+    device=con.execute("""SELECT d.* FROM fiscal_devices d JOIN fiscal_device_validation v ON v.device=d.id
+        WHERE d.last_seen>? AND v.ready=1 AND v.version=? AND v.checked>?
+        ORDER BY d.last_seen DESC LIMIT 1""",(now-25,BRIDGE_VERSION,now-25)).fetchone()
+    if device is None: raise ValueError("Ponte Windows desconectada, desatualizada ou com erro de sintaxe. Atualize a ponte antes de sincronizar.")
     run=secrets.token_urlsafe(18)
     con.execute("INSERT INTO fiscal_runs(id,device,state,created,updated,message) VALUES(?,?,'queued',?,?,?)",
                 (run,device["id"],now,now,"Aguardando ponte Windows…"))
@@ -367,7 +373,16 @@ def agent_poll(con,handler,p):
     now=int(time.time())
     label=str(p.get("label") or "Windows")[:80]
     con.execute("UPDATE fiscal_devices SET last_seen=?,label=? WHERE id=?",(now,label,dev["id"]))
+    version=str(p.get("version",""))[:40]
+    ready=version==BRIDGE_VERSION and p.get("syntax_ok") is True
+    message=("Ponte antiga. Atualize a instalação." if version!=BRIDGE_VERSION else
+             "Sintaxe PowerShell validada." if ready else "Falha de sintaxe local. Reinstale a ponte.")
+    con.execute("""INSERT INTO fiscal_device_validation VALUES(?,?,?,?,?)
+        ON CONFLICT(device) DO UPDATE SET version=excluded.version,ready=excluded.ready,
+        message=excluded.message,checked=excluded.checked""",
+        (dev["id"],version,int(ready),message,now))
     expire_runs(con,now)
+    if not ready: return {"run":None,"ready":False,"message":message}
     run=con.execute("SELECT * FROM fiscal_runs WHERE device=? AND state='queued' ORDER BY created LIMIT 1",(dev["id"],)).fetchone()
     if run is None: return {"run":None}
     token=secrets.token_urlsafe(32)
@@ -396,13 +411,19 @@ def agent_report(con,handler,p):
 def bridge_status(con):
     now=int(time.time())
     expire_runs(con,now)
-    dev=con.execute("SELECT id,label,last_seen FROM fiscal_devices WHERE last_seen>0 ORDER BY last_seen DESC LIMIT 1").fetchone()
+    dev=con.execute("""SELECT d.id,d.label,d.last_seen,v.version,v.ready,v.message
+        FROM fiscal_devices d LEFT JOIN fiscal_device_validation v ON v.device=d.id
+        WHERE d.last_seen>0 ORDER BY
+        CASE WHEN d.last_seen>? AND v.version=? AND v.ready=1 THEN 0 ELSE 1 END,d.last_seen DESC LIMIT 1""",
+        (now-25,BRIDGE_VERSION)).fetchone()
     run=con.execute("SELECT * FROM fiscal_runs ORDER BY created DESC,rowid DESC LIMIT 1").fetchone()
     online=bool(dev and dev["last_seen"]>now-25)
     # Durante um lote a ponte pode estar ocupada em TLS por até 90 segundos.
     if run and run["state"]=="running" and run["updated"]>now-240:
         online=True
-    return {"online":online,"device":dict(dev) if dev else None,"run":dict(run) if run else None}
+    ready=bool(online and dev and dev["ready"] and dev["version"]==BRIDGE_VERSION)
+    return {"online":online,"ready":ready,"required_version":BRIDGE_VERSION,
+            "device":dict(dev) if dev else None,"run":dict(run) if run else None}
 
 def installer_zip(con):
     now=int(time.time())
