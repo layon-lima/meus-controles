@@ -23,7 +23,7 @@ WAIT = 3900  # margem de 5 min sobre a janela de 1 hora
 MAX_BODY = 32_000_000
 MAX_DOC = 4_000_000
 TOKEN_TTL = 7200
-BRIDGE_VERSION = "20261203.2"
+BRIDGE_VERSION = "20261203.3"
 DB = Path(os.environ.get("CENTRAL_FISCAL_DB", "/central-data/fiscal_nfe.db"))
 
 @contextmanager
@@ -57,6 +57,9 @@ def connection():
           documents INTEGER NOT NULL DEFAULT 0, finished INTEGER NOT NULL DEFAULT 0,
           total INTEGER NOT NULL DEFAULT 0);
         CREATE INDEX IF NOT EXISTS fiscal_runs_state ON fiscal_runs(state,created);
+        CREATE TABLE IF NOT EXISTS fiscal_run_jobs(
+          digest TEXT PRIMARY KEY, run_id TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS fiscal_run_jobs_run ON fiscal_run_jobs(run_id);
         CREATE TABLE IF NOT EXISTS committed_batches(
           nonce TEXT PRIMARY KEY, owner TEXT NOT NULL, response_hash TEXT NOT NULL, result TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS documents(
@@ -212,6 +215,15 @@ def job(con, handler):
     d=digest(token[7:])
     j=con.execute("SELECT * FROM jobs WHERE digest=? AND expires>?",(d,int(time.time()))).fetchone()
     if j is None: raise PermissionError("Autorização expirada. Inicie uma nova sincronização na Central.")
+    link=con.execute("SELECT r.id,r.state,r.updated FROM fiscal_run_jobs l JOIN fiscal_runs r ON r.id=l.run_id WHERE l.digest=?",(d,)).fetchone()
+    if link:
+        now=int(time.time())
+        if link["state"]!="running" or link["updated"]<now-TOKEN_TTL:
+            raise PermissionError("Sincronização encerrada ou inativa. Inicie uma nova sincronização na Central.")
+        # Renovar somente autorizações do mesmo trabalho manual em andamento.
+        con.execute("UPDATE jobs SET expires=? WHERE digest IN (SELECT digest FROM fiscal_run_jobs WHERE run_id=?)",(now+TOKEN_TTL,link["id"]))
+        con.execute("UPDATE fiscal_runs SET updated=? WHERE id=?",(now,link["id"]))
+        j=con.execute("SELECT * FROM jobs WHERE digest=?",(d,)).fetchone()
     return d,j
 
 def enroll(con,handler,p):
@@ -248,9 +260,11 @@ def enroll(con,handler,p):
         actor=con.execute("SELECT nsu FROM actors WHERE owner=?",(owner,)).fetchone()
         token=secrets.token_urlsafe(32)
         con.execute("INSERT INTO jobs(digest,expires,owner) VALUES(?,?,?)",(digest(token),j["expires"],owner))
+        con.execute("INSERT INTO fiscal_run_jobs(digest,run_id) SELECT ?,run_id FROM fiscal_run_jobs WHERE digest=?",(digest(token),d))
         result.append({"owner":owner,"name":name,"nsu":actor["nsu"],"token":token})
     # A autorização inicial é consumida, cada titular passa a ter seu próprio token.
     con.execute("DELETE FROM jobs WHERE digest=?",(d,))
+    con.execute("DELETE FROM fiscal_run_jobs WHERE digest=?",(d,))
     return {"profiles":result}
 
 def reserve(con, handler, p):
@@ -326,7 +340,8 @@ def commit(con,handler,p):
                 (cursor,status,now,reported,owner))
     con.execute("UPDATE gates SET nonce='',until_ts=? WHERE scope=?",(now if more else now+WAIT,scope(owner)))
     con.execute("UPDATE jobs SET owner=? WHERE digest=?",(owner,d))
-    result={"status":status,"message":motive,"nsu":cursor,"documents":len(docs),"more":more}
+    result={"status":status,"message":motive,"nsu":cursor,"max_nsu":maximum,"documents":len(docs),"more":more,
+            "complete":(status==138 and not more) or (status==137 and not reported)}
     con.execute("INSERT INTO committed_batches VALUES(?,?,?,?)",(nonce,owner,response_hash,json.dumps(result)))
     return result
 
@@ -352,7 +367,9 @@ def device_auth(con,handler):
 def expire_runs(con,now):
     con.execute("UPDATE fiscal_runs SET state='expired',updated=?,message='A ponte não recebeu o pedido. Nenhuma nova consulta foi agendada.' WHERE state='queued' AND created<?",(now,now-120))
     # Nunca reexecutar uma tarefa abandonada. Os bloqueios NSU continuam intactos.
-    con.execute("UPDATE fiscal_runs SET state='interrupted',updated=?,message='A ponte parou de informar progresso. Confira os lotes pendentes antes de tentar novamente.' WHERE state='running' AND created<?",(now,now-TOKEN_TTL-180))
+    con.execute("UPDATE fiscal_runs SET state='interrupted',updated=?,message='A ponte parou de informar progresso. Confira os lotes pendentes antes de tentar novamente.' WHERE state='running' AND updated<?",(now,now-TOKEN_TTL))
+    con.execute("DELETE FROM jobs WHERE expires<=? OR digest IN (SELECT l.digest FROM fiscal_run_jobs l JOIN fiscal_runs r ON r.id=l.run_id WHERE r.state<>'running')",(now,))
+    con.execute("DELETE FROM fiscal_run_jobs WHERE digest NOT IN (SELECT digest FROM jobs)")
 
 def request_run(con):
     now=int(time.time())
@@ -387,6 +404,7 @@ def agent_poll(con,handler,p):
     if run is None: return {"run":None}
     token=secrets.token_urlsafe(32)
     con.execute("INSERT INTO jobs(digest,expires) VALUES(?,?)",(digest(token),now+TOKEN_TTL))
+    con.execute("INSERT INTO fiscal_run_jobs(digest,run_id) VALUES(?,?)",(digest(token),run["id"]))
     con.execute("UPDATE fiscal_runs SET state='running',updated=?,message=? WHERE id=?",(now,"Ponte conectada. Preparando certificados…",run["id"]))
     return {"run":{"id":run["id"],"token":token}}
 
@@ -406,6 +424,11 @@ def agent_report(con,handler,p):
     con.execute("UPDATE fiscal_devices SET last_seen=? WHERE id=?",(now,dev["id"]))
     con.execute("UPDATE fiscal_runs SET state=?,updated=?,message=?,documents=?,finished=?,total=? WHERE id=?",
                 (state,now,message,docs,finished,total,run_id))
+    if state=="running":
+        con.execute("UPDATE jobs SET expires=? WHERE expires>? AND digest IN (SELECT digest FROM fiscal_run_jobs WHERE run_id=?)",(now+TOKEN_TTL,now,run_id))
+    else:
+        con.execute("DELETE FROM jobs WHERE digest IN (SELECT digest FROM fiscal_run_jobs WHERE run_id=?)",(run_id,))
+        con.execute("DELETE FROM fiscal_run_jobs WHERE run_id=?",(run_id,))
     return {"ok":True,"state":state}
 
 def bridge_status(con):
