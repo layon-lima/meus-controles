@@ -126,10 +126,13 @@ try {
         $tag=if($owner.Length -eq 11){'CPF'}else{'CNPJ'}
         $uf=[string]$profile.uf
         $count=0
+        $batch=0
+        $result=$null
         $requestInFlight=$false
         Report-Fiscal 'running' ("Sincronizando: "+$profile.name)
         try {
-            for ($batch=0; $batch -lt 100; $batch++) {
+            # Sem limite artificial de lotes: seguir até o maxNSU ou parada de segurança.
+            while ($true) {
                 $requestInFlight=$false
                 $reservation=Central 'reserve' @{owner=$owner}
                 $requestInFlight=$true
@@ -155,23 +158,24 @@ try {
         $result=Central 'commit' $p
         Remove-Item -LiteralPath $pending -Force
         $requestInFlight=$false
+        $batch++
         $count += [int]$result.documents
         $grandTotal += [int]$result.documents
-        Report-Fiscal 'running' ("{0} · SEFAZ {1}: {2} | NSU {3}" -f $profile.name,$result.status,$result.message,$result.nsu)
+        Report-Fiscal 'running' ("{0} · Lote {1} · {2} documentos · NSU {3}/{4} · SEFAZ {5}" -f $profile.name,$batch,$count,$result.nsu,$result.max_nsu,$result.status)
         if ($result.status -eq 656) {Report-Fiscal 'partial' ("SEFAZ retornou 656 para "+$profile.name+". Sincronização interrompida; respeite o intervalo de segurança.");return}
                 if (!$result.more) {break}
                 Start-Sleep -Seconds 3
             }
-            if ($result.status -in @(137,138) -and !$result.more) {$finished++}
+            if ($result.complete -eq $true) {$finished++}
             Report-Fiscal 'running' ("{0}: {1} documento(s), retorno {2}." -f $profile.name,$count,$result.status)
-            if ($batch -eq 100) {Write-Host 'Limite de 100 lotes por titular. Retome em outro dia.'}
+            # O servidor confirma a conclusão somente ao alcançar o fim da distribuição.
         } catch {
             Report-Fiscal 'running' ("Titular interrompido: "+$profile.name+" | "+$_.Exception.Message)
             if ((Test-Path -LiteralPath $pending) -or $requestInFlight) {throw}
         }
     }
     $state=if ($finished -eq $total) {'completed'} else {'partial'}
-    Report-Fiscal $state ("Finalizado: {0}/{1} titulares concluídos; {2} documentos recebidos." -f $finished,$total,$grandTotal)
+    Report-Fiscal $state ("{0}/{1} titulares com distribuição esgotada; {2} documentos recebidos. {3}" -f $finished,$total,$grandTotal,$(if ($state -eq 'completed') {'Todos os lotes disponíveis foram processados.'} else {'Há titulares não concluídos. Confira os certificados e avisos.'}))
 } catch {
     Report-Fiscal 'failed' ("Sincronização interrompida: "+$_.Exception.Message+". Se houver lote pendente, preserve-o; não repita consultas externas.")
 } finally {
