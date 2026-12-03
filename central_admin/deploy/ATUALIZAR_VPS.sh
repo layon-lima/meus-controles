@@ -444,7 +444,7 @@ grep -Fq 'rx-supplier-card' "$APP/static/recebimentos.js" \
   || fail "Cards individuais de fornecedores ausentes."
 grep -Fq 'search:"",expanded:new Set(),searchCollapsed:new Set()' "$APP/static/recebimentos.js" \
   || fail "Fornecedores nao iniciam recolhidos."
-grep -Fq '/central/recebimentos.css?v=20261203xmllines1' "$APP/static/recebimentos.html" \
+grep -Fq '/central/recebimentos.css?v=20261203xmllines2' "$APP/static/recebimentos.html" \
   || fail "Versao compacta do CSS nao carregada."
 # Recebimentos: arrastar XML e selecionar arquivo usam a mesma previa.
 grep -Fq 'id="rx-xml-drop"' "$APP/static/recebimentos.html" \
@@ -469,6 +469,8 @@ grep -Fq '.rx-xml-note-quantity' "$APP/static/recebimentos.css" || fail "Estilos
 grep -Fq '.rx-xml-focus:empty' "$APP/static/recebimentos.css" || fail "Faixa compacta de saldo ausente."
 grep -Fq 'function xmlDisplayName' "$APP/static/recebimentos_imports.js" || fail "Descricao visual da NF-e ausente."
 grep -Fq '.rx-xml-lines-header' "$APP/static/recebimentos.css" || fail "Layout em linhas da NF-e ausente."
+grep -Fq 'function xmlPickerGeometry' "$APP/static/recebimentos_imports.js" || fail "Posicionamento do seletor flutuante ausente."
+grep -Fq '.rx-xml-floating-list' "$APP/static/recebimentos.css" || fail "Estilos do seletor flutuante ausentes."
 echo "OK: arrastar PDFs/XML, sugestao por historico/produto/saldo e pesquisa de pedidos; gravacao somente apos confirmacao."
 # Configurações individuais; não executar escrita no deploy.
 grep -Fq 'function staffSettings(person)' "$APP/static/funcionarios.js" || fail "Engrenagem individual ausente."
@@ -643,7 +645,7 @@ curl -fsS --max-time 20 -H "Cookie: $COOKIE" -H 'Cache-Control: no-cache' \
 grep -Fq 'rx-compact-header' "$TMP/rx-page" || fail "Cabecalho antigo de Recebimentos no HTTPS."
 for asset in recebimentos.js recebimentos.css recebimentos_imports.js; do
   VERSION=20261125unit4
-  if [[ "$asset" == recebimentos.css || "$asset" == recebimentos_imports.js ]]; then VERSION=20261203xmllines1; fi
+  if [[ "$asset" == recebimentos.css || "$asset" == recebimentos_imports.js ]]; then VERSION=20261203xmllines2; fi
   if [[ "$asset" == recebimentos.js ]]; then VERSION=20261203invoice1; fi
   grep -Fq "/central/$asset?v=$VERSION" "$TMP/rx-page" \
     || fail "Recebimentos usa recurso antigo: $asset."
