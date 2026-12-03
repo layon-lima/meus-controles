@@ -658,13 +658,13 @@
   async function fiscalBridge(){
     const response=await fiscalRequest("bridge",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
     downloadFiscal(await response.blob(),"Central-Fiscal.zip");
-    toast("Extraia o ZIP no Windows e execute Sincronizar.cmd. Autorização válida por 2 horas.");
+    toast("Extraia o ZIP e execute Sincronizar.cmd no Windows. Ele recupera os titulares do FSist e seleciona os certificados automaticamente. Autorização válida por 2 horas.");
   }
   function fiscalArchive(){
     const view=dialog("Arquivo fiscal NF-e","Pesquisa somente no banco da Central, sem consulta à SEFAZ.",
       '<div class="rx-form-grid"><label class="rx-field wide"><span>Pesquisar NF-e</span><input type="search" id="rx-fiscal-query" placeholder="Número da NF-e, chave, fornecedor ou produto" autocomplete="off"></label></div>'+
       '<div class="rx-inline-actions"><button type="button" class="rx-button rx-button-primary" id="rx-fiscal-find">Pesquisar</button>'+
-      '<button type="button" class="rx-button" id="rx-fiscal-sync">Sincronizar XML</button>'+
+      '<button type="button" class="rx-button" id="rx-fiscal-sync">Sincronizar todos os titulares</button>'+
       '<button type="button" class="rx-button" id="rx-fiscal-update">Atualizar situação</button></div>'+
       '<p id="rx-fiscal-status" class="secondary-text" aria-live="polite"></p><div id="rx-fiscal-results"></div>',null,"", "summary");
     // O variante summary insere uma barra própria de Excel, não usada no arquivo fiscal.
@@ -677,7 +677,7 @@
       const st=await (await fiscalRequest("status")).json();
       if(!info.isConnected)return;
       info.textContent=st.notes+" NF-e armazenada(s) · "+st.complete+" com XML completo."+
-        (st.actors.length?" Último NSU: "+st.actors.map(a=>a.owner+" / "+a.nsu+" (cStat "+(a.last_status??"—")+")").join(" · "):" Nenhuma sincronização realizada.")+
+        (st.actors.length?" Último NSU: "+st.actors.map(a=>(a.name||a.owner)+" / "+a.nsu+" (cStat "+(a.last_status??"—")+")").join(" · "):" Nenhuma sincronização realizada.")+
         (st.pending.length?" Há lote ou consulta pendente; recuperar no Windows antes de novas consultas.":"");
     };
     const showNote=async(note)=>{
