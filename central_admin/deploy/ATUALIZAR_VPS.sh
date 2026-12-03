@@ -398,6 +398,8 @@ grep -Fq 'rx-compact-header' "$APP/static/recebimentos.html" \
   || fail "Cabecalho compacto de Recebimentos ausente."
 grep -Fq 'rx-supplier-card' "$APP/static/recebimentos.js" \
   || fail "Cards individuais de fornecedores ausentes."
+grep -Fq 'search:"",expanded:new Set(),searchCollapsed:new Set()' "$APP/static/recebimentos.js" \
+  || fail "Fornecedores nao iniciam recolhidos."
 grep -Fq '/central/recebimentos.css?v=20261125unit4' "$APP/static/recebimentos.html" \
   || fail "Versao compacta do CSS nao carregada."
 # Recebimentos: arrastar XML e selecionar arquivo usam a mesma previa.
@@ -592,6 +594,7 @@ curl -fsS --max-time 20 -H "Cookie: $COOKIE" -H 'Cache-Control: no-cache' \
 grep -Fq 'rx-compact-header' "$TMP/rx-page" || fail "Cabecalho antigo de Recebimentos no HTTPS."
 for asset in recebimentos.js recebimentos.css recebimentos_imports.js; do
   VERSION=20261125unit4
+  if [[ "$asset" == recebimentos.js ]]; then VERSION=20261203recolhidos1; fi
   grep -Fq "/central/$asset?v=$VERSION" "$TMP/rx-page" \
     || fail "Recebimentos usa recurso antigo: $asset."
   curl -fsS --max-time 15 -H 'Cache-Control: no-cache' \
