@@ -372,3 +372,29 @@ body.nh-scope-recebimentos .rx-dialog-fiscal .rx-fiscal-run{
 body.nh-scope-recebimentos .rx-dialog-fiscal .rx-fiscal-run[hidden],
 body.nh-scope-recebimentos .rx-dialog-fiscal #rx-fiscal-install[hidden]{display:none!important}
 body.nh-scope-recebimentos .rx-dialog-fiscal .rx-fiscal-run small{font-size:12px;line-height:1.4;color:#657285}
+
+/* Barra compacta: menus por função, sem empilhar os oito comandos. */
+body.nh-scope-recebimentos .rx-toolbar .rx-actions{gap:8px;align-items:center}
+body.nh-scope-recebimentos .rx-action-group{position:relative;min-width:0}
+body.nh-scope-recebimentos .rx-action-toggle{display:flex;align-items:center;justify-content:space-between;gap:9px}
+body.nh-scope-recebimentos .rx-action-toggle svg{flex:none;transition:transform .15s}
+body.nh-scope-recebimentos .rx-action-toggle[aria-expanded="true"] svg{transform:rotate(180deg)}
+body.nh-scope-recebimentos .rx-action-menu{
+  position:absolute;z-index:80;top:calc(100% + 5px);left:0;min-width:195px;
+  padding:5px;display:grid;gap:2px;background:#fff;border:1px solid #d7dce3;
+  border-radius:8px;box-shadow:0 8px 24px #18243726;
+}
+body.nh-scope-recebimentos .rx-action-menu[hidden]{display:none!important}
+body.nh-scope-recebimentos .rx-action-menu>.rx-button{
+  width:100%;text-align:left;justify-content:flex-start;white-space:normal;
+  border:0!important;box-shadow:none!important;background:transparent!important;
+  padding:9px 11px;min-height:36px;
+}
+body.nh-scope-recebimentos .rx-action-menu>.rx-button:hover,
+body.nh-scope-recebimentos .rx-action-menu>.rx-button:focus-visible{background:#eef1f5!important}
+@media(max-width:520px){
+  body.nh-scope-recebimentos .rx-toolbar .rx-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  body.nh-scope-recebimentos .rx-action-toggle{width:100%}
+  body.nh-scope-recebimentos .rx-action-group:nth-child(even) .rx-action-menu{left:auto;right:0}
+  body.nh-scope-recebimentos .rx-action-menu{min-width:min(195px,calc(100vw - 36px))}
+}
