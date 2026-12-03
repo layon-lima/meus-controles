@@ -118,7 +118,7 @@
     return {mask,form,body:mask.querySelector(".rx-dialog-body")};
   }
   function closeDialog(){
-    if(modal){modal.remove();modal=null}
+    if(modal){modal.rxCleanup?.();modal.remove();modal=null}
     $("#rx-dialog-layer").replaceChildren();
   }
   function field(label,name,value="",attrs="",wide=false){
@@ -726,7 +726,7 @@
           '<td class="rx-summary-number" data-label="Recebido">'+qty(p.received_qty)+' '+esc(p.unit)+'</td>'+
           '<td class="rx-summary-number" data-label="Falta receber">'+qty(p.remaining_qty)+' '+esc(p.unit)+'</td></tr>').join("")+
         '</tbody></table></section>').join("");
-      return blocks||'<div class="rx-summary-empty">Nenhum produto encontrado.</div>';
+      return blocks||'<div class="rx-summary-empty" role="status">Nenhum produto corresponde aos filtros selecionados.</div>';
     }
     const view=dialog("Resumo rápido dos recebimentos","",
       '<div id="rx-summary-results" class="rx-summary-list">'+summaryHTML(grouped(""))+'</div>',null,"Salvar","summary");
@@ -747,6 +747,28 @@
     const panels=[...filterBar.querySelectorAll("details")];
     const reset=filterBar.querySelector("[data-summary-reset]");
     const summaryCount=filterBar.querySelector(".rx-summary-count");
+    // Os filtros não podem ser recortados pelo formulário ou pela área dos resultados.
+    function positionSummaryPanel(panel){
+      if(!panel.open)return;
+      const anchor=panel.querySelector("summary"),menu=panel.querySelector(".rx-summary-filter-panel");
+      const bounds=anchor.getBoundingClientRect(),margin=8;
+      const width=Math.min(290,Math.max(0,window.innerWidth-2*margin));
+      menu.style.width=width+"px";
+      menu.style.left=Math.max(margin,Math.min(bounds.left,window.innerWidth-width-margin))+"px";
+      menu.style.maxHeight="";
+      const below=window.innerHeight-bounds.bottom-2*margin;
+      const above=bounds.top-2*margin;
+      const natural=menu.scrollHeight+2;
+      const useAbove=below<natural&&above>below;
+      const available=Math.max(0,useAbove?above:below);
+      menu.style.maxHeight=available+"px";
+      menu.style.top=(useAbove?Math.max(margin,bounds.top-menu.offsetHeight-margin):bounds.bottom+margin)+"px";
+    }
+    const reposition=()=>panels.forEach(positionSummaryPanel);
+    const observer=new ResizeObserver(reposition);
+    observer.observe(filterBar);
+    view.mask.rxCleanup=()=>{observer.disconnect();window.removeEventListener("resize",reposition)};
+    window.addEventListener("resize",reposition);
     let exporting=false;
     function update(){
       const groups=grouped(search.value);
@@ -755,6 +777,7 @@
       const n=[...groups.values()].reduce((sum,g)=>sum+g.items.length,0);
       summaryCount.textContent=n+" produto(s) · "+groups.size+" pedido(s)";
       view.body.scrollTop=0;
+      reposition();
     }
     const refreshPanel=(panel,f)=>{
       const checkboxes=[...panel.querySelectorAll("[data-summary-value]")];
@@ -771,7 +794,10 @@
     panels.forEach((panel,i)=>{
       const f=filters[i],box=panel.querySelector(".rx-summary-filter-search");
       panel.addEventListener("toggle",()=>{
-        if(panel.open)panels.forEach(other=>{if(other!==panel)other.open=false});
+        if(panel.open){
+          panels.forEach(other=>{if(other!==panel)other.open=false});
+          positionSummaryPanel(panel);
+        }
       });
       box.addEventListener("input",()=>{
         const q=normal(box.value);
