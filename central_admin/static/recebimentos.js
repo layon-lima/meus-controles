@@ -86,9 +86,11 @@
     );
   }
   function dialog(title,subtitle,body,onSubmit,saveText="Salvar",variant="") {
-    closeDialog();
+    // A escolha inicial se transforma no formulário, sem sobrepor outra janela.
+    const reuse=modal?.dataset.rxChooser==="1"?modal:null;
+    if(!reuse)closeDialog();
     const host=$("#rx-dialog-layer");
-    host.innerHTML='<div class="rx-dialog-mask" id="rx-mask"><section class="rx-dialog'+(variant==="summary"?" rx-dialog-summary":variant==="fiscal"?" rx-dialog-fiscal":"")+'" role="dialog" '+
+    const markup='<div class="rx-dialog-mask" id="rx-mask"><section class="rx-dialog'+(variant==="summary"?" rx-dialog-summary":variant==="fiscal"?" rx-dialog-fiscal":variant==="chooser"?" rx-dialog-chooser":"")+'" role="dialog" '+
       'aria-modal="true" aria-labelledby="rx-dialog-title">'+
       '<header class="rx-dialog-head"><div><h2 id="rx-dialog-title">'+esc(title)+'</h2>'+
       (subtitle?'<p>'+esc(subtitle)+'</p>':"")+'</div>'+
@@ -99,9 +101,16 @@
       '<footer class="rx-dialog-foot"><button class="rx-button" type="button" data-close>'+(onSubmit?"Cancelar":"Fechar")+'</button>'+
       (onSubmit?'<button class="rx-button rx-button-primary" type="submit" id="rx-submit">'+esc(saveText)+'</button>':"")+
       '</footer></form></section></div>';
+    if(reuse){
+      const template=document.createElement("template");
+      template.innerHTML=markup;
+      reuse.rxCleanup?.();reuse.rxCleanup=null;
+      delete reuse.dataset.rxChooser;
+      reuse.replaceChildren(...template.content.firstElementChild.childNodes);
+    }else host.innerHTML=markup;
     const mask=$("#rx-mask"),form=$("#rx-dialog-form");
     const close=()=>closeDialog();
-    mask.addEventListener("click",e=>{if(e.target===mask||e.target.closest("[data-close]"))close()});
+    mask.onclick=e=>{if(e.target===mask||e.target.closest("[data-close]"))close()};
     form.addEventListener("submit",async e=>{
       e.preventDefault();
       if(!onSubmit||store.busy||!form.reportValidity())return;
@@ -439,7 +448,7 @@
       status("");render();
     }catch(e){if(ticket===store.revision)toast(e.message,true)}
   }
-  function openItem(item){
+  function openItem(item,registration="product"){
     const old=!!item;
     const content='<div class="rx-form-grid">'+
       field("Número do pedido","order_number",item?.order_number||"",'required maxlength="100"')+
@@ -449,7 +458,7 @@
       field("Unidade","unit",item?.unit||"",'required maxlength="12" placeholder="Ex.: L, kg, DOS, un"')+
       '</div>'+
       (old?'<p class="rx-help">Produto com entregas registradas não pode ter quantidade menor que o já recebido.</p>':"");
-    const view=dialog(old?"Editar produto do pedido":"Novo produto / pedido",
+    const view=dialog(old?"Editar produto do pedido":registration==="order"?"Cadastrar pedido manual":"Cadastrar produto",
       "O saldo será calculado automaticamente a partir das entregas.",content,async f=>{
         const payload={
           order_number:f.get("order_number"),supplier:f.get("supplier"),
@@ -908,8 +917,10 @@
     downloadFiscal(await response.blob(),"Instalar-Central-Fiscal.zip");
     toast("Extraia o ZIP e execute Instalar.cmd uma única vez no Windows dos certificados.");
   }
-  function fiscalArchive(){
-    const view=dialog("Arquivo fiscal NF-e","",
+  function fiscalArchive(mode="sync"){
+    const isNote=mode==="note";
+    const view=dialog(isNote?"Lançar por nota fiscal":"Sincronizar notas","",
+      (isNote?'<div class="rx-workflow-file"><label class="rx-field"><span>Importar XML da NF-e</span><input type="file" id="rx-workflow-xml" accept=".xml,text/xml,application/xml"></label><button type="button" class="rx-button" data-action="restore-issuer">Recuperar emitente</button></div>':'')+
       '<section class="rx-fiscal-toolbar" aria-label="Sincronização fiscal"><div class="rx-fiscal-toolbar-label"><strong>Sincronização</strong><small id="rx-fiscal-connection">Verificando ponte Windows…</small></div>'+
       '<div class="rx-fiscal-sync-actions"><button type="button" class="rx-button" id="rx-fiscal-install">Instalar ponte Windows</button>'+
       '<button type="button" class="rx-button rx-button-primary" id="rx-fiscal-sync" disabled>Sincronizar todos os lotes</button>'+
@@ -924,6 +935,23 @@
     const info=view.body.querySelector("#rx-fiscal-status");
     const connection=view.body.querySelector("#rx-fiscal-connection"),runBox=view.body.querySelector("#rx-fiscal-run");
     const syncButton=view.body.querySelector("#rx-fiscal-sync"),installButton=view.body.querySelector("#rx-fiscal-install");
+    if(isNote){
+      view.mask.dataset.rxChooser="1";
+      view.body.querySelector(".rx-fiscal-toolbar").hidden=true;
+      info.hidden=true;runBox.hidden=true;
+      const input=view.body.querySelector("#rx-workflow-xml");
+      input.addEventListener("change",async()=>{
+        const file=input.files?.[0];if(!file)return;
+        const currentView=view.body;
+        input.disabled=true;
+        try{await window.NHReceivingImports.importXML({...ui,canImportXML:()=>!!cid()&&!!store.data&&!store.busy&&currentView.isConnected&&modal===view.mask},file)}
+        catch(e){toast(e.message,true)}
+        finally{if(input.isConnected){input.value="";input.disabled=false}}
+      });
+    }else{
+      view.body.querySelector(".rx-fiscal-search").hidden=true;
+      list.hidden=true;
+    }
     let bridgeBusy=false,starting=false,lastRunVersion="";
     const refreshBridge=async()=>{
       const state=await (await fiscalRequest("bridge-status")).json();
@@ -1019,12 +1047,50 @@
       finally{starting=false;await refreshBridge().catch(error)}
     });
     view.body.querySelector("#rx-fiscal-update").addEventListener("click",()=>Promise.all([update(),refreshBridge()]).catch(error));
-    update().catch(error);
-    pollBridge();
+    if(!isNote){update().catch(error);pollBridge()}
+  }
+  const workflowIcon=kind=>{
+    const paths={
+      manual:'<path d="M4 20l4-1L20 7l-4-4L4 15zM14 5l5 5"/>',
+      note:'<path d="M14 2H5v20h14V7zM14 2v6h5M8 12h8M8 16h8"/>',
+      product:'<path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10"/>',
+      order:'<rect x="5" y="4" width="14" height="18" rx="2"/><path d="M9 4V2h6v2M9 10h6M9 14h6M9 18h4"/>'
+    };
+    return '<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[kind]+'</svg>';
+  };
+  function workflowChoice(action,label,kind){
+    return '<button type="button" class="rx-workflow-choice" data-action="'+action+'">'+workflowIcon(kind)+'<strong>'+esc(label)+'</strong><svg class="rx-workflow-next" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>';
+  }
+  function openWorkflow(kind){
+    const launch=kind==="launch";
+    const content='<div class="rx-workflow-choices">'+
+      (launch?workflowChoice("manual","Manual","manual")+workflowChoice("fiscal-note","Nota fiscal","note"):
+        workflowChoice("new-item","Produto","product")+workflowChoice("register-order","Pedido","order"))+'</div>';
+    const view=dialog(launch?"Lançar recebimento":"Cadastrar","",content,null,"","chooser");
+    view.mask.dataset.rxChooser="1";
+  }
+  function openOrderRegistration(){
+    const view=dialog("Cadastrar pedido","",
+      '<div class="rx-workflow-file"><label class="rx-field"><span>Importar pedido PDF</span><input type="file" id="rx-workflow-pdf" accept=".pdf,application/pdf" multiple></label></div>'+
+      '<div class="rx-workflow-choices">'+workflowChoice("register-manual-order","Preencher manualmente","manual")+workflowChoice("import-json","Importar JSON","note")+'</div>',null,"","chooser");
+    view.mask.dataset.rxChooser="1";
+    const input=view.body.querySelector("#rx-workflow-pdf");
+    input.addEventListener("change",async()=>{
+      const files=Array.from(input.files||[]);if(!files.length)return;
+      const currentView=view.body;input.disabled=true;
+      try{await window.NHReceivingImports.importPDF({...ui,canImportXML:()=>!!cid()&&!!store.data&&!store.busy&&currentView.isConnected&&modal===view.mask},files)}
+      catch(e){toast(e.message,true)}
+      finally{if(input.isConnected){input.value="";input.disabled=false}}
+    });
   }
   async function handleAction(button){
     const id=Number(button.dataset.id),action=button.dataset.action;
-    if(action==="fiscal-archive")return fiscalArchive();
+    if(action==="launch-menu")return openWorkflow("launch");
+    if(action==="register-menu")return openWorkflow("register");
+    if(action==="register-order")return openOrderRegistration();
+    if(action==="register-manual-order")return openItem(null,"order");
+    if(action==="fiscal-note")return fiscalArchive("note");
+    if(action==="fiscal-archive")return fiscalArchive("sync");
     if(action==="new-item")return openItem(null);
     if(action==="edit-item")return openItem(items().find(x=>x.id===id));
     if(action==="receive")return openReceipt(items().find(x=>x.id===id));
