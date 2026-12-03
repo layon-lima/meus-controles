@@ -361,3 +361,14 @@ body.nh-scope-recebimentos .rx-dialog-fiscal .rx-fiscal-results .rx-preview-item
   body.nh-scope-recebimentos .rx-dialog-fiscal .rx-fiscal-metric{padding:8px}
   body.nh-scope-recebimentos .rx-dialog-fiscal .rx-fiscal-metric strong{font-size:18px}
 }
+
+
+/* Ponte Windows instalada: estado de conexão e progresso sem alterar o motor fiscal. */
+body.nh-scope-recebimentos .rx-dialog-fiscal #rx-fiscal-connection.is-online{color:#166534;font-weight:600}
+body.nh-scope-recebimentos .rx-dialog-fiscal .rx-fiscal-run{
+  display:grid;gap:5px;min-width:0;overflow-wrap:anywhere;padding:10px 12px;
+  border:1px solid #dce1e8;border-radius:7px;background:#fff;
+}
+body.nh-scope-recebimentos .rx-dialog-fiscal .rx-fiscal-run[hidden],
+body.nh-scope-recebimentos .rx-dialog-fiscal #rx-fiscal-install[hidden]{display:none!important}
+body.nh-scope-recebimentos .rx-dialog-fiscal .rx-fiscal-run small{font-size:12px;line-height:1.4;color:#657285}
