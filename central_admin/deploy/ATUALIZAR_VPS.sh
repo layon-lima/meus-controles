@@ -398,6 +398,18 @@ grep -Fq 'rx-compact-header' "$APP/static/recebimentos.html" \
   || fail "Cabecalho compacto de Recebimentos ausente."
 test -f "$APP/fiscal_archive.py" && test -f "$APP/fiscal_bridge.ps1" || fail "Arquivos do monitor fiscal ausentes."
 test -f "$APP/fiscal_agent.ps1" && test -f "$APP/fiscal_install.ps1" || fail "Ponte Windows permanente ausente."
+grep -Fq 'Parser]::ParseFile' "$APP/fiscal_agent.ps1" || fail "Ponte sem validador PowerShell."
+grep -Fq 'Parser]::ParseFile' "$APP/fiscal_install.ps1" || fail "Instalador sem validador PowerShell."
+python3 - "$APP/fiscal_bridge.ps1" <<'PY' || fail "Worker fiscal duplicado ou cabecalho invalido."
+import pathlib, sys, re
+s = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8-sig")
+assert len(re.findall(r"^\$central\s*=",s,re.M)) == 1
+assert len(re.findall(r"^param\(",s,re.M)) == 1
+assert "if ($Token -notmatch '^[A-Za-z0-9_-]{43}$') {throw" in s
+assert s.count("Invoke-WebRequest -Uri $sefaz") == 1
+assert "Read-Host" not in s
+PY
+
 grep -Fq 'def request_run(con):' "$APP/fiscal_archive.py" || fail "Fila fiscal manual ausente."
 grep -Fq 'fiscalRequest("start"' "$APP/static/recebimentos.js" || fail "Botao fiscal ainda nao inicia tarefa manual."
 grep -Fq 'fiscalRequest("install"' "$APP/static/recebimentos.js" || fail "Instalacao da ponte nao foi separada."
@@ -604,7 +616,8 @@ curl -fsS --max-time 20 -H "Cookie: $COOKIE" -H 'Cache-Control: no-cache' \
 grep -Fq 'rx-compact-header' "$TMP/rx-page" || fail "Cabecalho antigo de Recebimentos no HTTPS."
 for asset in recebimentos.js recebimentos.css recebimentos_imports.js; do
   VERSION=20261125unit4
-  if [[ "$asset" == recebimentos.js || "$asset" == recebimentos.css ]]; then VERSION=20261203fiscal4; fi
+  if [[ "$asset" == recebimentos.css ]]; then VERSION=20261203fiscal4; fi
+  if [[ "$asset" == recebimentos.js ]]; then VERSION=20261203fiscal5; fi
   grep -Fq "/central/$asset?v=$VERSION" "$TMP/rx-page" \
     || fail "Recebimentos usa recurso antigo: $asset."
   curl -fsS --max-time 15 -H 'Cache-Control: no-cache' \
