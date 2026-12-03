@@ -397,6 +397,10 @@ fi
 grep -Fq 'rx-compact-header' "$APP/static/recebimentos.html" \
   || fail "Cabecalho compacto de Recebimentos ausente."
 test -f "$APP/fiscal_archive.py" && test -f "$APP/fiscal_bridge.ps1" || fail "Arquivos do monitor fiscal ausentes."
+test -f "$APP/fiscal_agent.ps1" && test -f "$APP/fiscal_install.ps1" || fail "Ponte Windows permanente ausente."
+grep -Fq 'def request_run(con):' "$APP/fiscal_archive.py" || fail "Fila fiscal manual ausente."
+grep -Fq 'fiscalRequest("start"' "$APP/static/recebimentos.js" || fail "Botao fiscal ainda nao inicia tarefa manual."
+grep -Fq 'fiscalRequest("install"' "$APP/static/recebimentos.js" || fail "Instalacao da ponte nao foi separada."
 grep -Fq 'def enroll(con,handler,p):' "$APP/fiscal_archive.py" || fail "Cadastro fiscal coletivo ausente."
 grep -Fq 'ultNSUNFe' "$APP/fiscal_bridge.ps1" || fail "Importacao de NSU do FSist ausente."
 grep -Fq 'data-action="fiscal-archive"' "$APP/static/recebimentos.html" || fail "Botao do arquivo fiscal ausente."
@@ -406,7 +410,7 @@ grep -Fq 'rx-supplier-card' "$APP/static/recebimentos.js" \
   || fail "Cards individuais de fornecedores ausentes."
 grep -Fq 'search:"",expanded:new Set(),searchCollapsed:new Set()' "$APP/static/recebimentos.js" \
   || fail "Fornecedores nao iniciam recolhidos."
-grep -Fq '/central/recebimentos.css?v=20261203fiscal3' "$APP/static/recebimentos.html" \
+grep -Fq '/central/recebimentos.css?v=20261203fiscal4' "$APP/static/recebimentos.html" \
   || fail "Versao compacta do CSS nao carregada."
 # Recebimentos: arrastar XML e selecionar arquivo usam a mesma previa.
 grep -Fq 'id="rx-xml-drop"' "$APP/static/recebimentos.html" \
@@ -600,7 +604,7 @@ curl -fsS --max-time 20 -H "Cookie: $COOKIE" -H 'Cache-Control: no-cache' \
 grep -Fq 'rx-compact-header' "$TMP/rx-page" || fail "Cabecalho antigo de Recebimentos no HTTPS."
 for asset in recebimentos.js recebimentos.css recebimentos_imports.js; do
   VERSION=20261125unit4
-  if [[ "$asset" == recebimentos.js || "$asset" == recebimentos.css ]]; then VERSION=20261203fiscal3; fi
+  if [[ "$asset" == recebimentos.js || "$asset" == recebimentos.css ]]; then VERSION=20261203fiscal4; fi
   grep -Fq "/central/$asset?v=$VERSION" "$TMP/rx-page" \
     || fail "Recebimentos usa recurso antigo: $asset."
   curl -fsS --max-time 15 -H 'Cache-Control: no-cache' \
