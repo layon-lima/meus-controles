@@ -664,7 +664,7 @@
     const view=dialog("Arquivo fiscal NF-e","",
       '<section class="rx-fiscal-toolbar" aria-label="Sincronização fiscal"><div class="rx-fiscal-toolbar-label"><strong>Sincronização</strong><small id="rx-fiscal-connection">Verificando ponte Windows…</small></div>'+
       '<div class="rx-fiscal-sync-actions"><button type="button" class="rx-button" id="rx-fiscal-install">Instalar ponte Windows</button>'+
-      '<button type="button" class="rx-button rx-button-primary" id="rx-fiscal-sync" disabled>Sincronizar titulares</button>'+
+      '<button type="button" class="rx-button rx-button-primary" id="rx-fiscal-sync" disabled>Sincronizar todos os lotes</button>'+
       '<button type="button" class="rx-button" id="rx-fiscal-update">Atualizar situação</button></div></section>'+
       '<section id="rx-fiscal-run" class="rx-fiscal-run" aria-live="polite" hidden></section>'+
       '<section id="rx-fiscal-status" class="rx-fiscal-status" aria-live="polite">Carregando situação…</section>'+
@@ -689,9 +689,9 @@
       installButton.disabled=active||starting;
       installButton.hidden=!!state.ready;
       installButton.textContent=state.device?"Atualizar ponte Windows":"Instalar ponte Windows";
-      syncButton.textContent=active?"Sincronizando…":"Sincronizar titulares";
+      syncButton.textContent=active?"Sincronizando…":"Sincronizar todos os lotes";
       if(run){
-        const labels={queued:"Aguardando ponte",running:"Sincronização em andamento",completed:"Sincronização concluída",partial:"Sincronização parcial",failed:"Sincronização interrompida",expired:"Pedido expirado",interrupted:"Ponte interrompida"};
+        const labels={queued:"Aguardando ponte",running:"Sincronização em andamento",completed:"Todos os lotes disponíveis processados",partial:"Sincronização parcial",failed:"Sincronização interrompida",expired:"Pedido expirado",interrupted:"Ponte interrompida"};
         runBox.hidden=false;
         runBox.innerHTML='<strong>'+esc(labels[run.state]||run.state)+'</strong><small>'+esc(run.message||"")+'</small>'+
           '<small>'+esc(run.finished)+'/'+esc(run.total||"—")+' titulares · '+esc(run.documents)+' documentos recebidos</small>';
@@ -716,7 +716,7 @@
           '<div class="rx-fiscal-metric"><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>').join("")+'</div>'+
         (actors.length?'<details class="rx-fiscal-actors"><summary>NSU e situação dos titulares</summary><div class="rx-fiscal-actor-list">'+actors.map(a=>
           '<div class="rx-fiscal-actor"><strong>'+esc(a.name||a.owner)+'</strong><small>NSU '+esc(a.nsu)+' · '+esc(a.last_status==null?"Aguardando consulta":"cStat "+a.last_status)+'</small></div>').join("")+'</div></details>':
-          '<p class="rx-fiscal-hint">Nenhuma sincronização realizada. Use Sincronizar titulares para iniciar.</p>')+
+          '<p class="rx-fiscal-hint">Nenhuma sincronização realizada. Use Sincronizar todos os lotes para iniciar.</p>')+
         (pending.length?'<p class="rx-fiscal-warning">Há lote ou consulta pendente. Recupere no Windows antes de novas consultas.</p>':'');
     };
     const showNote=async(note)=>{
