@@ -26,7 +26,7 @@
   };
   const store = {
     boards:[],controls:[],controlId:null,data:null,pending:[],tab:"pedidos",
-    search:"",expanded:new Set(),searchCollapsed:new Set(),busy:false,revision:0
+    search:"",expanded:new Set(),searchCollapsed:new Set(),busy:false,revision:0,orderViews:new Map()
   };
   let modal=null;
   async function api(path,method="GET",body,kind="json") {
@@ -80,7 +80,7 @@
   }
   function setBusy(value) {
     store.busy=!!value;
-    if(value)closeActionMenus();
+    if(value){closeActionMenus();closeOrderPopup()}
     document.querySelectorAll("[data-action],[data-rx-menu],#rx-refresh,#rx-control").forEach(
       button=>button.disabled=!!value
     );
@@ -179,40 +179,161 @@
     const set=normal(store.search)?store.searchCollapsed:store.expanded;
     if(set.has(key))set.delete(key);else set.add(key);
   }
+  const orderColumns=[
+    {key:"order_number",label:"Pedido",cls:"rx-col-order"},
+    {key:"product",label:"Produto",cls:"rx-col-product"},
+    {key:"ordered_qty",label:"Qtd. pedida",cls:"rx-col-qty",numeric:true},
+    {key:"received_qty",label:"Recebido",cls:"rx-col-qty",numeric:true},
+    {key:"remaining_qty",label:"Falta",cls:"rx-col-qty",numeric:true},
+    {key:"status",label:"Situação",cls:"rx-col-status"}
+  ];
+  const orderStatus=p=>p.closed?"Concluído":p.status==="complete"?"Recebido":p.status==="partial"?"Parcial":"Pendente";
+  const supplierKey=p=>normal(p.supplier)||"sem fornecedor";
+  const orderValue=(p,col)=>col.key==="status"?orderStatus(p):col.numeric?Number(p[col.key]||0):String(p[col.key]||"");
+  const orderValueLabel=(v,col)=>col.numeric?qty(v):String(v||"Em branco");
+  const orderValueKey=(p,col)=>String(orderValue(p,col));
+  function orderView(key){
+    if(!store.orderViews.has(key))store.orderViews.set(key,{sort:null,filters:new Map()});
+    return store.orderViews.get(key);
+  }
+  function orderMatches(p,view,except){
+    return orderColumns.every(col=>col.key===except||!view.filters.has(col.key)||view.filters.get(col.key).has(orderValueKey(p,col)));
+  }
+  function orderCompare(a,b,col){
+    return col.numeric?orderValue(a,col)-orderValue(b,col):orderValue(a,col).localeCompare(orderValue(b,col),"pt-BR",{numeric:true,sensitivity:"base"});
+  }
+  function orderFiltered(rows,view){
+    const result=rows.filter(p=>orderMatches(p,view));
+    const col=orderColumns.find(c=>c.key===view.sort?.key);
+    if(col)result.sort((a,b)=>orderCompare(a,b,col)*(view.sort.dir==="desc"?-1:1));
+    return result;
+  }
+  function orderSource(){
+    return items().filter(p=>normal([p.order_number,p.supplier,p.product].join(" ")).includes(normal(store.search)));
+  }
+  const filterIcon='<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>';
+  const sortIcon=dir=>'<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">'+(dir==="asc"?'<path d="M12 20V4m-6 6 6-6 6 6"/>':'<path d="M12 4v16m-6-6 6 6 6-6"/>')+'</svg>';
+  let orderPopup=null,orderAnchor=null;
+  function closeOrderPopup(restoreFocus=false){
+    if(!orderPopup)return;
+    const anchor=orderAnchor;
+    orderPopup.remove();orderPopup=null;orderAnchor=null;
+    if(anchor?.isConnected&&anchor.matches("[data-order-filter]"))anchor.setAttribute("aria-expanded","false");
+    if(restoreFocus&&anchor?.isConnected)anchor.focus({preventScroll:true});
+  }
+  function positionOrderPopup(x,y){
+    if(!orderPopup)return;
+    const margin=8;
+    const w=orderPopup.offsetWidth,h=orderPopup.offsetHeight;
+    orderPopup.style.left=Math.max(margin,Math.min(x,window.innerWidth-w-margin))+"px";
+    orderPopup.style.top=Math.max(margin,Math.min(y,window.innerHeight-h-margin))+"px";
+  }
+  function makeOrderPopup(anchor,html,x,y,label){
+    closeOrderPopup();closeActionMenus();
+    const panel=document.createElement("div");
+    panel.className="rx-order-popup";
+    panel.setAttribute("role","dialog");panel.setAttribute("aria-label",label);
+    panel.innerHTML=html;document.body.append(panel);
+    orderPopup=panel;orderAnchor=anchor;
+    if(anchor.matches("[data-order-filter]"))anchor.setAttribute("aria-expanded","true");
+    positionOrderPopup(x,y);
+    return panel;
+  }
+  function openOrderActions(row,x,y){
+    if(modal||store.busy||!store.data)return;
+    const p=items().find(item=>String(item.id)===row.dataset.orderRow);
+    if(!p)return;
+    const canReceive=!p.closed&&Number(p.remaining_qty)>0;
+    const id=esc(p.id);
+    const panel=makeOrderPopup(row,
+      '<header class="rx-order-popup-head"><strong>'+esc(p.product)+'</strong><small>'+esc(p.order_number||"Sem número")+' · '+esc(orderStatus(p))+'</small></header>'+
+      '<div class="rx-order-popup-actions">'+
+      (canReceive?'<button type="button" class="rx-button" data-action="receive" data-id="'+id+'"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Receber produto</button>':'')+
+      '<button type="button" class="rx-button" data-action="edit-item" data-id="'+id+'"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m14 5 5 5M4 20l4-1 12-12-4-4L4 15z"/></svg>Editar pedido / produto</button></div>',x,y,"Ações do produto");
+    panel.querySelector("button")?.focus({preventScroll:true});
+  }
+  function openOrderFilter(button){
+    if(modal||store.busy||!store.data)return;
+    if(orderAnchor===button){closeOrderPopup(true);return}
+    const key=button.dataset.orderGroup,col=orderColumns.find(c=>c.key===button.dataset.orderFilter);
+    if(!col)return;
+    const view=orderView(key),source=orderSource().filter(p=>supplierKey(p)===key);
+    // Incluir valores do grupo inteiro para permitir recuperar opções excluídas.
+    const distinct=new Map();
+    source.forEach(p=>distinct.set(orderValueKey(p,col),orderValue(p,col)));
+    // Preservar a seleção de valores temporariamente ocultos pela pesquisa global.
+    const previous=view.filters.get(col.key);
+    if(previous)previous.forEach(v=>{if(!distinct.has(v))distinct.set(v,col.numeric?Number(v):v)});
+    const values=[...distinct].sort((a,b)=>col.numeric?a[1]-b[1]:String(a[1]).localeCompare(String(b[1]),"pt-BR",{numeric:true,sensitivity:"base"}));
+    const chosen=new Set(previous?[...previous]:values.map(([v])=>v));
+    const rect=button.getBoundingClientRect();
+    const panel=makeOrderPopup(button,
+      '<header class="rx-order-popup-head"><strong>'+esc(col.label)+'</strong></header>'+
+      '<div class="rx-order-popup-actions">'+
+      '<button type="button" class="rx-button" data-order-sort="asc">'+sortIcon("asc")+(col.numeric?"Menor para maior":"A → Z")+'</button>'+
+      '<button type="button" class="rx-button" data-order-sort="desc">'+sortIcon("desc")+(col.numeric?"Maior para menor":"Z → A")+'</button>'+
+      '<button type="button" class="rx-button" data-order-sort="none">Remover classificação</button></div>'+
+      '<div class="rx-order-filter-values"><input type="search" class="rx-order-filter-search" placeholder="Pesquisar valores…" aria-label="Pesquisar valores do filtro">'+
+      '<label class="rx-order-filter-choice"><input type="checkbox" data-order-all> <strong>Selecionar todos</strong></label>'+
+      '<div class="rx-order-filter-list">'+values.map(([v,label],i)=>'<label class="rx-order-filter-choice" data-order-choice="'+i+'"><input type="checkbox" data-order-value="'+i+'"'+(chosen.has(v)?" checked":"")+'> <span>'+esc(orderValueLabel(label,col))+'</span></label>').join("")+'</div></div>'+
+      '<footer class="rx-order-popup-foot"><button type="button" class="rx-button" data-order-clear>Limpar filtro</button><button type="button" class="rx-button rx-button-primary" data-order-apply>Aplicar</button></footer>',rect.left,rect.bottom+5,"Filtrar "+col.label);
+    const all=panel.querySelector("[data-order-all]");
+    const checkboxes=[...panel.querySelectorAll("[data-order-value]")];
+    const visible=()=>checkboxes.filter(c=>!c.closest("label").hidden);
+    const updateAll=()=>{const shown=visible(),n=shown.filter(c=>c.checked).length;all.checked=shown.length>0&&n===shown.length;all.indeterminate=n>0&&n<shown.length;all.disabled=!shown.length};
+    panel.querySelector(".rx-order-filter-search").addEventListener("input",e=>{
+      const q=normal(e.target.value);
+      checkboxes.forEach((c,i)=>{c.closest("label").hidden=!normal(orderValueLabel(values[i][1],col)).includes(q)});
+      updateAll();
+    });
+    all.addEventListener("change",()=>{visible().forEach(c=>c.checked=all.checked);updateAll()});
+    checkboxes.forEach(c=>c.addEventListener("change",updateAll));
+    updateAll();
+    panel.querySelectorAll("[data-order-sort]").forEach(b=>b.addEventListener("click",()=>{
+      view.sort=b.dataset.orderSort==="none"?null:{key:col.key,dir:b.dataset.orderSort};
+      closeOrderPopup();render();
+    }));
+    panel.querySelector("[data-order-clear]").addEventListener("click",()=>{view.filters.delete(col.key);closeOrderPopup();render()});
+    panel.querySelector("[data-order-apply]").addEventListener("click",()=>{
+      const selected=new Set(checkboxes.filter(c=>c.checked).map(c=>values[Number(c.dataset.orderValue)][0]));
+      if(selected.size===values.length)view.filters.delete(col.key);else view.filters.set(col.key,selected);
+      closeOrderPopup();render();
+    });
+    panel.querySelector(".rx-order-filter-search").focus({preventScroll:true});
+  }
   function renderOrders(){
-    let rows=items().filter(p=>normal([p.order_number,p.supplier,p.product].join(" ")).includes(normal(store.search)));
+    const rows=orderSource();
     if(!rows.length)return blank("Nenhum produto encontrado","Cadastre ou importe pedidos para começar.");
     const groups=new Map();
     for(const row of rows){
-      const key=normal(row.supplier)||"sem fornecedor";
+      const key=supplierKey(row);
       if(!groups.has(key))groups.set(key,{name:row.supplier||"Fornecedor não informado",rows:[]});
       groups.get(key).rows.push(row);
     }
-    // Cards individuais; colunas com as mesmas proporções em todos.
-    const columns='<colgroup><col class="rx-col-order"><col class="rx-col-product"><col class="rx-col-qty"><col class="rx-col-qty"><col class="rx-col-qty"><col class="rx-col-status"><col class="rx-col-actions"></colgroup>'+
-      '<thead><tr><th scope="col">Pedido</th><th scope="col">Produto</th><th scope="col" class="rx-number">Qtd. pedida</th>'+
-      '<th scope="col" class="rx-number">Recebido</th><th scope="col" class="rx-number">Falta</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>';
     return [...groups.entries()].sort((a,b)=>a[1].name.localeCompare(b[1].name,"pt-BR"))
       .map(([key,group])=>{
-        const expanded=supplierExpanded(key);
+        const expanded=supplierExpanded(key),view=orderView(key),shown=orderFiltered(group.rows,view);
+        const columns='<colgroup>'+orderColumns.map(col=>'<col class="'+col.cls+'">').join("")+'</colgroup>'+
+          '<thead><tr>'+orderColumns.map(col=>{
+            const sort=view.sort?.key===col.key?view.sort.dir:null,filtered=view.filters.has(col.key);
+            return '<th scope="col"'+(sort?' aria-sort="'+(sort==="asc"?"ascending":"descending")+'"':"")+' class="'+(col.numeric?"rx-number":"")+'">'+
+              '<button type="button" class="rx-order-filter'+(filtered||sort?' is-active':'')+'" data-order-filter="'+col.key+'" data-order-group="'+esc(key)+'" aria-expanded="false" aria-label="Filtrar e classificar '+esc(col.label)+'"><span>'+esc(col.label)+'</span>'+(sort?sortIcon(sort):"")+filterIcon+'</button></th>';
+          }).join("")+'</tr></thead>';
+        const count=shown.length===group.rows.length?group.rows.length+" produto(s)":shown.length+" de "+group.rows.length+" produto(s)";
         return '<article class="rx-group rx-supplier-card '+(expanded?"is-open":"")+'">'+
           '<button type="button" class="rx-group-head" data-group="'+esc(key)+'" aria-expanded="'+expanded+'">'+
-          '<span class="rx-supplier-label"><strong>'+esc(group.name)+'</strong><small>'+group.rows.length+' produto(s)</small></span>'+
+          '<span class="rx-supplier-label"><strong>'+esc(group.name)+'</strong><small>'+count+'</small></span>'+
           '<span class="rx-group-icon" aria-hidden="true">›</span></button>'+
           (expanded?'<div class="rx-group-table rx-orders-table"><table class="rx-table">'+columns+
-            '<tbody>'+group.rows.map(p=>'<tr class="rx-order-line">'+
+            '<tbody>'+(shown.length?shown.map(p=>'<tr class="rx-order-line" data-order-row="'+esc(p.id)+'" tabindex="0" aria-label="'+esc(p.product+' · '+p.order_number+' · duplo clique ou Enter para ações')+'">'+
             '<td><strong>'+esc(p.order_number)+'</strong></td>'+
             '<td><strong>'+esc(p.product)+'</strong><small>'+esc(p.unit)+'</small></td>'+
             '<td class="rx-number">'+qty(p.ordered_qty)+'</td>'+
             '<td class="rx-number">'+qty(p.received_qty)+'</td>'+
             '<td class="rx-number">'+qty(p.remaining_qty)+'</td>'+
-            '<td><span class="rx-pill '+esc(p.status)+'">'+
-              (p.closed?"Concluído":p.status==="complete"?"Recebido":p.status==="partial"?"Parcial":"Pendente")+
-            '</span></td>'+
-            '<td><div class="rx-inline-actions">'+
-            (!p.closed&&Number(p.remaining_qty)>0?'<button class="rx-button rx-button-small" data-action="receive" data-id="'+p.id+'">Receber</button>':"")+
-            '<button class="rx-button rx-button-small" data-action="edit-item" data-id="'+p.id+'">Editar</button>'+
-            '</div></td></tr>').join("")+'</tbody></table></div>':"")+
+            '<td><span class="rx-pill '+esc(p.status)+'">'+esc(orderStatus(p))+'</span></td></tr>').join(""):
+            '<tr><td colspan="6" class="rx-order-empty">Nenhum produto corresponde aos filtros. <button type="button" class="rx-button rx-button-small" data-order-reset="'+esc(key)+'">Limpar filtros</button></td></tr>')+
+            '</tbody></table></div>':"")+
           '</article>';
       }).join("");
   }
@@ -246,6 +367,7 @@
       '</tbody></table></div></div>';
   }
   function render(){
+    closeOrderPopup();
     renderControlSelect();
     $("#rx-content").hidden=!store.data;
     if(!store.data){
@@ -857,6 +979,11 @@
   });
   document.addEventListener("dragend",hideDrop);
   document.addEventListener("click",e=>{
+    const filter=e.target.closest("[data-order-filter]");
+    if(filter){openOrderFilter(filter);return}
+    const reset=e.target.closest("[data-order-reset]");
+    if(reset){orderView(reset.dataset.orderReset).filters.clear();render();return}
+    if(orderPopup&&(!orderPopup.contains(e.target)||e.target.closest("[data-action]")))closeOrderPopup();
     const menuToggle=e.target.closest("[data-rx-menu]");
     if(menuToggle){toggleActionMenu(menuToggle);return}
     if(!e.target.closest(".rx-action-menu")||e.target.closest("[data-action]"))closeActionMenus();
@@ -886,14 +1013,22 @@
     store.searchFrame=renderSoon(()=>{store.searchFrame=null;render()});
   });
   $("#rx-control").addEventListener("change",e=>{
-    store.expanded.clear();store.searchCollapsed.clear();
+    store.expanded.clear();store.searchCollapsed.clear();store.orderViews.clear();
     store.controlId=Number(e.target.value);loadAll(store.controlId);
   });
   $("#rx-refresh").addEventListener("click",()=>loadAll(cid()));
+  document.addEventListener("dblclick",e=>{
+    const row=e.target.closest("[data-order-row]");
+    if(row&&!e.target.closest("button,input,a,select")){e.preventDefault();openOrderActions(row,e.clientX,e.clientY)}
+  });
   document.addEventListener("keydown",e=>{
     if(e.key==="Escape"){
-      if(modal)closeDialog();else closeActionMenus(true);
+      if(modal)closeDialog();else if(orderPopup)closeOrderPopup(true);else closeActionMenus(true);
+    }else if(e.key==="Enter"&&e.target.matches("[data-order-row]")){
+      e.preventDefault();const r=e.target.getBoundingClientRect();openOrderActions(e.target,r.left+20,r.top+10);
     }
   });
+  window.addEventListener("resize",()=>closeOrderPopup());
+  document.addEventListener("scroll",e=>{if(orderPopup&&!orderPopup.contains(e.target))closeOrderPopup()},true);
   loadAll();
 })();
