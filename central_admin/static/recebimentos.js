@@ -26,7 +26,7 @@
   };
   const store = {
     boards:[],controls:[],controlId:null,data:null,pending:[],tab:"pedidos",
-    search:"",expanded:new Set(),searchCollapsed:new Set(),busy:false,revision:0,orderViews:new Map(),notesView:{sort:null,filters:new Map()}
+    search:"",expanded:new Set(),searchCollapsed:new Set(),busy:false,revision:0,orderViews:new Map(),notesView:{sort:null,filters:new Map()},checkingNotes:false,checkedNotes:new Set()
   };
   let modal=null;
   async function api(path,method="GET",body,kind="json") {
@@ -373,23 +373,36 @@
       '<button type="button" class="rx-button" data-action="edit-receipt" data-id="'+id+'"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m14 5 5 5M4 20l4-1 12-12-4-4L4 15z"/></svg>Editar recebimento</button></div>',x,y,"Ações da nota recebida");
     panel.querySelector("button")?.focus({preventScroll:true});
   }
+  const noteCheckKey=r=>{const key=String(r.access_key||"").trim();return /^\d{44}$/.test(key)?"nfe:"+key:"receipt:"+String(r.id)};
+  function resetNoteCheck(){store.checkingNotes=false;store.checkedNotes.clear()}
+  function refreshNoteChecks(){
+    const visible=new Set();
+    document.querySelectorAll("[data-note-check]").forEach(box=>{
+      const key=box.dataset.noteCheck;visible.add(key);
+      box.checked=store.checkedNotes.has(key);box.closest("tr")?.classList.toggle("is-checked",box.checked);
+    });
+    const count=[...visible].filter(k=>store.checkedNotes.has(k)).length;
+    const label=$("#rx-note-check-count");if(label)label.textContent=count+" de "+visible.size+" notas visíveis marcadas"+(store.checkedNotes.size>count?" · "+store.checkedNotes.size+" no total":"");
+  }
   function renderNotes(){
     const view=store.notesView,source=receiptSource(),data=orderFiltered(source,view,receiptColumns);
-    const columns='<colgroup>'+receiptColumns.map(c=>'<col class="'+c.cls+'">').join("")+'</colgroup>'+
-      '<thead><tr>'+receiptColumns.map(col=>{
+    const checking=store.checkingNotes;
+    const columns='<colgroup>'+(checking?'<col class="rx-note-check-col">':"")+receiptColumns.map(c=>'<col class="'+c.cls+'">').join("")+'</colgroup>'+
+      '<thead><tr>'+(checking?'<th scope="col" class="rx-note-check-cell" aria-label="Marcação temporária">✓</th>':"")+receiptColumns.map(col=>{
         const sort=view.sort?.key===col.key?view.sort.dir:null,filtered=view.filters.has(col.key);
         return '<th scope="col"'+(sort?' aria-sort="'+(sort==="asc"?"ascending":"descending")+'"':"")+' class="'+(col.numeric?"rx-number":"")+'">'+
           '<button type="button" class="rx-order-filter'+(filtered||sort?' is-active':'')+'" data-filter-table="notes" data-order-filter="'+col.key+'" aria-expanded="false" aria-label="Filtrar e classificar '+esc(col.label)+'"><span>'+esc(col.label)+'</span>'+(sort?sortIcon(sort):"")+filterIcon+'</button></th>';
       }).join("")+'</tr></thead>';
-    return '<div class="rx-group"><div class="rx-group-table rx-notes-table"><table class="rx-table">'+columns+'<tbody>'+
-      (data.length?data.map(r=>'<tr class="rx-receipt-line" data-receipt-row="'+esc(r.id)+'" tabindex="0" aria-label="'+esc("NF-e "+r.invoice_number+" · "+r.product+" · duplo clique ou Enter para ações")+'">'+
+    return '<div class="rx-note-review-bar"><button type="button" class="rx-button '+(checking?"rx-button-primary":"")+'" data-note-review-toggle aria-pressed="'+checking+'">'+(checking?"Encerrar conferência":"Conferência")+'</button>'+(checking?'<span id="rx-note-check-count" role="status"></span><button type="button" class="rx-button rx-button-small" data-note-review-clear>Limpar marcações</button>':"")+'</div><div class="rx-group"><div class="rx-group-table rx-notes-table'+(checking?" is-checking":"")+'"><table class="rx-table">'+columns+'<tbody>'+
+      (data.length?data.map(r=>'<tr class="rx-receipt-line'+(checking&&store.checkedNotes.has(noteCheckKey(r))?" is-checked":"")+'" data-receipt-row="'+esc(r.id)+'" tabindex="0" aria-label="'+esc("NF-e "+r.invoice_number+" · "+r.product+" · duplo clique ou Enter para ações")+'">'+
+        (checking?'<td class="rx-note-check-cell"><input type="checkbox" data-note-check="'+esc(noteCheckKey(r))+'" aria-label="Marcar NF-e '+esc(r.invoice_number)+'"'+(store.checkedNotes.has(noteCheckKey(r))?" checked":"") +'></td>':"")+
         '<td><strong>'+esc(r.invoice_number)+'</strong><small class="rx-note-key" title="'+esc(r.access_key||"Sem chave")+'">'+esc(r.access_key||"Sem chave")+'</small></td>'+
         '<td>'+esc(dateBr(r.received_date))+'</td>'+
         '<td><strong>'+esc(r.supplier||"Emitente não identificado")+'</strong></td>'+
         '<td>'+esc(r.product)+'</td>'+
         '<td>'+esc(r.order_number)+'</td><td class="rx-number">'+qty(r.received_qty)+' '+esc(r.unit)+'</td>'+
         '<td><span class="rx-pill">'+esc(r.gfarm_status||"NAO_ENVIADO").replaceAll("_"," ")+'</span></td></tr>').join(""):
-        '<tr><td colspan="7" class="rx-order-empty">'+(view.filters.size?'Nenhuma nota corresponde aos filtros. <button type="button" class="rx-button rx-button-small" data-order-reset="notes" data-filter-table="notes">Limpar filtros</button>':"Nenhuma nota encontrada.")+'</td></tr>')+
+        '<tr><td colspan="'+(checking?8:7)+'" class="rx-order-empty">'+(view.filters.size?'Nenhuma nota corresponde aos filtros. <button type="button" class="rx-button rx-button-small" data-order-reset="notes" data-filter-table="notes">Limpar filtros</button>':"Nenhuma nota encontrada.")+'</td></tr>')+
       '</tbody></table></div></div>';
   }
 
@@ -422,6 +435,7 @@
     });
     $("#rx-results").innerHTML=store.tab==="pedidos"?renderOrders():
       store.tab==="notas"?renderNotes():renderPending();
+    if(store.tab==="notas"&&store.checkingNotes)refreshNoteChecks();
   }
   async function loadAll(preferred){
     const ticket=++store.revision;
@@ -1261,7 +1275,22 @@
     if(task?.catch)task.catch(err=>toast(err.message,true));
   });
   document.addEventListener("dragend",hideDrop);
+  document.addEventListener("change",e=>{
+    if(!store.checkingNotes||store.tab!=="notas"||!e.target.matches("[data-note-check]"))return;
+    const key=e.target.dataset.noteCheck;
+    if(e.target.checked)store.checkedNotes.add(key);else store.checkedNotes.delete(key);
+    refreshNoteChecks();
+  });
   document.addEventListener("click",e=>{
+    if(e.target.closest("[data-note-review-toggle]")){
+      if(modal||store.busy||store.tab!=="notas")return;
+      if(store.checkingNotes)resetNoteCheck();else store.checkingNotes=true;
+      render();return;
+    }
+    if(e.target.closest("[data-note-review-clear]")){
+      if(modal||store.busy||!store.checkingNotes)return;
+      store.checkedNotes.clear();refreshNoteChecks();return;
+    }
     const filter=e.target.closest("[data-order-filter]");
     if(filter){openOrderFilter(filter);return}
     const reset=e.target.closest("[data-order-reset]");
@@ -1277,7 +1306,7 @@
       render();return;
     }
     const tab=e.target.closest("[data-tab]");
-    if(tab){store.tab=tab.dataset.tab;render();return}
+    if(tab){if(store.tab==="notas"&&tab.dataset.tab!=="notas")resetNoteCheck();store.tab=tab.dataset.tab;render();return}
     const action=e.target.closest("[data-action]");
     if(action){
       if(action.disabled||store.busy)return;
@@ -1296,7 +1325,7 @@
     store.searchFrame=renderSoon(()=>{store.searchFrame=null;render()});
   });
   $("#rx-control").addEventListener("change",e=>{
-    store.expanded.clear();store.searchCollapsed.clear();store.orderViews.clear();store.notesView={sort:null,filters:new Map()};
+    store.expanded.clear();store.searchCollapsed.clear();store.orderViews.clear();store.notesView={sort:null,filters:new Map()};resetNoteCheck();
     store.controlId=Number(e.target.value);loadAll(store.controlId);
   });
   $("#rx-refresh").addEventListener("click",()=>loadAll(cid()));
