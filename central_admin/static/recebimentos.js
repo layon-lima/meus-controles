@@ -164,7 +164,7 @@
     const t=store.data?.totals;
     const entries=[
       ["Produtos",t?.items,"products",'<path d="M3 7 12 2l9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/>'],
-      ["Pendentes",t?.pending,"pending",'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
+      ["Não recebidos",t?.pending,"pending",'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
       ["Parciais",t?.partial,"partial",'<circle cx="12" cy="12" r="9"/><path d="M12 3v9h9"/>'],
       ["Concluídos",t?.complete,"complete",'<path d="M12 22s8-3.5 8-10V5l-8-3-8 3v7c0 6.5 8 10 8 10zM8 12l3 3 5-6"/>'],
       ["Entregas",t?.receipts,"deliveries",'<path d="M3 5h12v12H3zM15 9h4l3 4v4h-7M7 17v1M18 17v1"/><circle cx="7" cy="19" r="2"/><circle cx="18" cy="19" r="2"/>']
@@ -187,7 +187,7 @@
     {key:"remaining_qty",label:"Falta",cls:"rx-col-qty",numeric:true},
     {key:"status",label:"Situação",cls:"rx-col-status"}
   ];
-  const orderStatus=p=>p.closed||p.status==="complete"?"Concluído":p.status==="partial"?"Parcial":"Pendente";
+  const orderStatus=p=>p.closed||p.status==="complete"?"Concluído":p.status==="partial"?"Parcial":"Não recebido";
   const supplierKey=p=>normal(p.supplier)||"sem fornecedor";
   const orderValue=(p,col)=>col.key==="status"?orderStatus(p):col.numeric?Number(p[col.key]||0):String(p[col.key]||"");
   const orderValueLabel=(v,col)=>col.numeric?qty(v):String(v||"Em branco");
@@ -699,7 +699,7 @@
     const filters=[
       {key:"supplier",label:"Fornecedores",values:sorted(supplierOptions),get:supplierOf},
       {key:"order",label:"Pedidos",values:sorted(orderOptions),get:orderOf},
-      {key:"status",label:"Situação",values:["Pendente","Parcial","Concluído"].map(x=>[x,x]),get:orderStatus}
+      {key:"status",label:"Situação",values:["Não recebido","Parcial","Concluído"].map(x=>[x,x]),get:orderStatus}
     ];
     const selection=new Map(filters.map(f=>[f.key,new Set(f.values.map(([v])=>v))]));
     // O mesmo recorte alimenta as tabelas e o XLSX; nada é somado entre unidades.
