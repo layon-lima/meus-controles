@@ -98,9 +98,9 @@
       '<form id="rx-dialog-form" class="rx-form" autocomplete="off">'+
       (variant==="summary"?'<div class="rx-summary-toolbar"><input id="rx-summary-search" type="search" aria-label="Pesquisar no resumo" placeholder="Pesquisar fornecedor, pedido ou produto…" autocomplete="off"><button id="rx-summary-export" class="rx-button" type="button">↓ Exportar Excel</button></div>':"")+
       '<div class="rx-dialog-body">'+body+'</div>'+
-      '<footer class="rx-dialog-foot"><button class="rx-button" type="button" data-close>'+(onSubmit?"Cancelar":"Fechar")+'</button>'+
-      (onSubmit?'<button class="rx-button rx-button-primary" type="submit" id="rx-submit">'+esc(saveText)+'</button>':"")+
-      '</footer></form></section></div>';
+      (variant==="chooser"&&!onSubmit?"":'<footer class="rx-dialog-foot"><button class="rx-button" type="button" data-close>'+(onSubmit?"Cancelar":"Fechar")+'</button>'+
+      (onSubmit?'<button class="rx-button rx-button-primary" type="submit" id="rx-submit">'+esc(saveText)+'</button>':"")+'</footer>')+
+      '</form></section></div>';
     if(reuse){
       const template=document.createElement("template");
       template.innerHTML=markup;
@@ -1058,14 +1058,17 @@
     };
     return '<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[kind]+'</svg>';
   };
-  function workflowChoice(action,label,kind){
-    return '<button type="button" class="rx-workflow-choice" data-action="'+action+'">'+workflowIcon(kind)+'<strong>'+esc(label)+'</strong><svg class="rx-workflow-next" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>';
+  function workflowChoice(action,label,kind,detail="",primary=false){
+    return '<button type="button" class="rx-workflow-choice'+(primary?' is-preferred':'')+'" data-action="'+action+'">'+
+      '<span class="rx-workflow-symbol">'+workflowIcon(kind)+'</span>'+
+      '<span class="rx-workflow-copy"><strong>'+esc(label)+'</strong>'+(detail?'<small>'+esc(detail)+'</small>':"")+'</span>'+
+      '<svg class="rx-workflow-next" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>';
   }
   function openWorkflow(kind){
     const launch=kind==="launch";
     const content='<div class="rx-workflow-choices">'+
-      (launch?workflowChoice("manual","Manual","manual")+workflowChoice("fiscal-note","Nota fiscal","note"):
-        workflowChoice("new-item","Produto","product")+workflowChoice("register-order","Pedido","order"))+'</div>';
+      (launch?workflowChoice("fiscal-note","Por nota fiscal","note","Importar XML ou localizar nota sincronizada",true)+workflowChoice("manual","Manual","manual","Preencher os dados do recebimento"):
+        workflowChoice("new-item","Produto","product","Adicionar produto ao controle")+workflowChoice("register-order","Pedido","order","Importar ou preencher um pedido"))+'</div>';
     const view=dialog(launch?"Lançar recebimento":"Cadastrar","",content,null,"","chooser");
     view.mask.dataset.rxChooser="1";
   }
