@@ -23,7 +23,7 @@ WAIT = 3900  # margem de 5 min sobre a janela de 1 hora
 MAX_BODY = 32_000_000
 MAX_DOC = 4_000_000
 TOKEN_TTL = 7200
-BRIDGE_VERSION = "20261203.3"
+BRIDGE_VERSION = "20261203.4"
 DB = Path(os.environ.get("CENTRAL_FISCAL_DB", "/central-data/fiscal_nfe.db"))
 
 @contextmanager
@@ -239,7 +239,11 @@ def enroll(con,handler,p):
     seen=set()
     for profile in profiles:
         if not isinstance(profile,dict): raise ValueError("Titular inválido.")
-        owner=owner_id(profile.get("owner"))
+        try:
+            owner=owner_id(profile.get("owner"))
+        except ValueError:
+            name=str(profile.get("name") or "sem nome")[:100]
+            raise ValueError("Cadastro fiscal: CPF/CNPJ inválido no titular "+name+". Nenhuma reserva realizada.") from None
         if owner in seen: raise ValueError("Titular duplicado na configuração.")
         seen.add(owner)
         initial=nsu(profile.get("initial"))
