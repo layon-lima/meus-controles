@@ -479,3 +479,26 @@ body.central-operational.nh-scope-transportadoras #truck-panel-checks .truck-rev
     padding:4px 3px!important;height:auto!important;
   }
 }
+
+
+/* Conferência: grupos expansíveis; o atributo hidden permanece reservado ao filtro original. */
+body.central-operational.nh-scope-transportadoras #truck-panel-checks .truck-review-row.nh-review-row-collapsed{display:none!important}
+body.central-operational.nh-scope-transportadoras #truck-panel-checks .truck-review-group{cursor:pointer}
+body.central-operational.nh-scope-transportadoras #truck-panel-checks .truck-review-group:hover th{filter:brightness(.97)}
+body.central-operational.nh-scope-transportadoras .app-shell #main #truck-panel-checks .nh-review-group-toggle{
+  display:flex!important;align-items:center;justify-content:flex-start;gap:9px;
+  width:100%;min-width:0;min-height:24px!important;padding:0!important;
+  margin:0!important;border:0!important;border-radius:3px!important;background:transparent!important;
+  box-shadow:none!important;color:inherit!important;font:inherit!important;text-align:left;cursor:pointer;
+}
+body.central-operational.nh-scope-transportadoras #truck-panel-checks .nh-review-group-toggle:focus-visible{
+  outline:2px solid #526476!important;outline-offset:2px;
+}
+body.central-operational.nh-scope-transportadoras #truck-panel-checks .nh-review-group-label{min-width:0;overflow-wrap:anywhere}
+body.central-operational.nh-scope-transportadoras #truck-panel-checks .nh-review-group-arrow{
+  width:7px;height:7px;flex:0 0 7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;
+  transform:rotate(45deg);margin:0 3px 3px 2px;
+}
+body.central-operational.nh-scope-transportadoras #truck-panel-checks .nh-review-group-collapsed .nh-review-group-arrow{
+  transform:rotate(-45deg);margin-bottom:0;
+}
