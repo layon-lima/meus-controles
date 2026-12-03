@@ -142,6 +142,14 @@ window.NHReceivingImports=(()=>{
     });
   }
   const orderLabel=o=>o.order_number+" · "+o.supplier+" · "+o.product;
+  // Limpar somente a descrição de exibição. XML, lotes, códigos e histórico
+  // continuam intactos na prévia, na identificação e na confirmação original.
+  function xmlDisplayName(line,index){
+    const raw=String(line.name||line.product||"").trim();
+    const clean=raw.replace(/\s+(?:[-–—]\s*)?(?:lote|peso)\s*:.*$/i,"").trim();
+    return clean||raw||"Produto "+(index+1);
+  }
+
   function filterOrders(choice,query){
     const terms=words(query).split(" ").filter(Boolean);
     return choice.options.filter(o=>terms.every(t=>words(orderLabel(o)).includes(t)||compactName(words(orderLabel(o))).includes(compactName(t))));
@@ -379,8 +387,8 @@ window.NHReceivingImports=(()=>{
       const rows=report.lines.map((line,index)=>{
         const choice=choices[index],suggested=choice.suggested?.id||"";
         return '<article class="rx-preview-item rx-xml-item">'+
-          '<div class="rx-xml-item-head"><div class="rx-xml-item-title"><strong>'+esc(line.name||line.product||"Produto "+(index+1))+'</strong><small>Código: '+esc(line.code||"—")+'</small></div>'+
-          '<div class="rx-xml-note-quantity"><span>Quantidade da nota</span><strong>'+esc(formatXMLQuantity(line.quantity))+' '+esc(line.unit)+'</strong></div></div>'+
+          '<div class="rx-xml-item-head"><div class="rx-xml-item-title"><span class="rx-xml-line-number">'+String(index+1).padStart(2,"0")+'</span><strong>'+esc(xmlDisplayName(line,index))+'</strong></div>'+
+          '<div class="rx-xml-note-quantity"><span>Qtd. nota</span><strong>'+esc(formatXMLQuantity(line.quantity))+' '+esc(line.unit)+'</strong></div></div>'+
           '<div class="rx-form-grid rx-xml-link-grid">'+
           '<div class="rx-xml-link-heading"><label for="rx-xml-search-'+index+'">Pedido de destino</label>'+
           '<label id="rx-xml-no-order-label-'+index+'" class="rx-xml-no-order"'+(choice.hasCompatible?' hidden':'')+'><input type="checkbox" id="rx-xml-no-order-'+index+'"'+(choice.hasCompatible?' disabled':'')+'><span>Sem pedido</span></label></div>'+
@@ -400,7 +408,7 @@ window.NHReceivingImports=(()=>{
         '<div class="rx-preview-item rx-xml-document"><strong>NF-e '+esc(report.invoice_number||"")+'</strong>'+
         '<small>'+esc(report.supplier||"")+" · "+esc(report.cnpj||"")+
         ' · Chave: '+esc(report.access_key||"não encontrada")+'</small></div>'+
-        rows.join("")+'</div>';
+        '<div class="rx-xml-lines"><div class="rx-xml-lines-header" aria-hidden="true"><span>Produto</span><span>Qtd. nota</span><span>Pedido de destino</span><span>Saldo</span></div>'+rows.join("")+'</div></div>';
       const view=dialog("Conferência de NF-e (XML)",
         "Revise cada item e o pedido de destino antes de gravar. Nada é lançado automaticamente.",
         summary,async form=>{
