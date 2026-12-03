@@ -682,11 +682,13 @@
       if(!connection.isConnected)return;
       const run=state.run,active=!!run&&["queued","running"].includes(run.state);
       bridgeBusy=active;
-      connection.textContent=state.online?"Ponte Windows conectada"+(state.device?.label?" · "+state.device.label:""):"Ponte Windows desconectada";
-      connection.classList.toggle("is-online",!!state.online);
-      syncButton.disabled=!state.online||active||starting;
+      connection.textContent=state.ready?"Ponte Windows conectada · sintaxe validada"+(state.device?.label?" · "+state.device.label:""):
+        state.online?(state.device?.message||"Ponte Windows precisa de atualização."):"Ponte Windows desconectada";
+      connection.classList.toggle("is-online",!!state.ready);
+      syncButton.disabled=!state.ready||active||starting;
       installButton.disabled=active||starting;
-      installButton.hidden=!!state.online;
+      installButton.hidden=!!state.ready;
+      installButton.textContent=state.device?"Atualizar ponte Windows":"Instalar ponte Windows";
       syncButton.textContent=active?"Sincronizando…":"Sincronizar titulares";
       if(run){
         const labels={queued:"Aguardando ponte",running:"Sincronização em andamento",completed:"Sincronização concluída",partial:"Sincronização parcial",failed:"Sincronização interrompida",expired:"Pedido expirado",interrupted:"Ponte interrompida"};
