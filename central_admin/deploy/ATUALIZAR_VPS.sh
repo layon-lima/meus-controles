@@ -397,6 +397,8 @@ fi
 grep -Fq 'rx-compact-header' "$APP/static/recebimentos.html" \
   || fail "Cabecalho compacto de Recebimentos ausente."
 test -f "$APP/fiscal_archive.py" && test -f "$APP/fiscal_bridge.ps1" || fail "Arquivos do monitor fiscal ausentes."
+grep -Fq 'def enroll(con,handler,p):' "$APP/fiscal_archive.py" || fail "Cadastro fiscal coletivo ausente."
+grep -Fq 'ultNSUNFe' "$APP/fiscal_bridge.ps1" || fail "Importacao de NSU do FSist ausente."
 grep -Fq 'data-action="fiscal-archive"' "$APP/static/recebimentos.html" || fail "Botao do arquivo fiscal ausente."
 grep -Fq 'rx-supplier-card' "$APP/static/recebimentos.js" \
   || fail "Cards individuais de fornecedores ausentes."
@@ -596,7 +598,7 @@ curl -fsS --max-time 20 -H "Cookie: $COOKIE" -H 'Cache-Control: no-cache' \
 grep -Fq 'rx-compact-header' "$TMP/rx-page" || fail "Cabecalho antigo de Recebimentos no HTTPS."
 for asset in recebimentos.js recebimentos.css recebimentos_imports.js; do
   VERSION=20261125unit4
-  if [[ "$asset" == recebimentos.js ]]; then VERSION=20261203fiscal1; fi
+  if [[ "$asset" == recebimentos.js ]]; then VERSION=20261203fiscal2; fi
   grep -Fq "/central/$asset?v=$VERSION" "$TMP/rx-page" \
     || fail "Recebimentos usa recurso antigo: $asset."
   curl -fsS --max-time 15 -H 'Cache-Control: no-cache' \
