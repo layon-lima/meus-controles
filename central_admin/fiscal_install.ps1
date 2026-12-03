@@ -2,6 +2,20 @@
 $ErrorActionPreference='Stop'
 $secret='__DEVICE_SECRET__'
 if ($secret -notmatch '^[A-Za-z0-9_-]{43}$') {throw 'Instalador inválido. Baixe pela Central.'}
+# Só substituir a instalação se todos os scripts forem válidos no Windows local.
+foreach ($name in @('Ponte.ps1','Sincronizar.ps1')) {
+    $path=Join-Path $PSScriptRoot $name
+    if (!(Test-Path -LiteralPath $path -PathType Leaf)) {throw ("Arquivo ausente: "+$name)}
+    $tokens=$null
+    $parseErrors=$null
+    $ast=[System.Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$parseErrors)
+    if ($parseErrors) {
+        $parseErrors | ForEach-Object {Write-Host ("Linha {0}: {1}" -f $_.Extent.StartLineNumber,$_.Message) -ForegroundColor Red}
+        throw ("Sintaxe inválida em "+$name+". Instalação cancelada sem consulta fiscal.")
+    }
+    if ($name -eq 'Sincronizar.ps1' -and !$ast.ParamBlock) {throw 'Worker sem parâmetros de autorização.'}
+}
+Write-Host 'Sintaxe da ponte e da sincronização validada pelo PowerShell. Nenhuma consulta realizada.' -ForegroundColor Green
 $folder=Join-Path $env:LOCALAPPDATA 'CentralNH\Fiscal'
 $power=Join-Path $PSHOME 'powershell.exe'
 $mutex=New-Object Threading.Mutex($false,'Local\CentralNH-Fiscal')
