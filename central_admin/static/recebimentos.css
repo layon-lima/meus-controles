@@ -914,3 +914,100 @@ body.nh-scope-recebimentos .rx-xml-floating-list .rx-xml-option:not(:disabled):i
   body.nh-scope-recebimentos .rx-xml-lines .rx-xml-focus{flex-direction:row;flex-wrap:wrap;gap:5px 10px}
   body.nh-scope-recebimentos .rx-xml-lines .rx-xml-focus:has(>.rx-xml-status-note:only-child){display:none}
 }
+
+
+/* Conferência NF-e: estrutura aprovada, com a identidade visual original da Central. */
+body.nh-scope-recebimentos #rx-dialog-layer .rx-dialog:has(.rx-xml-lines){
+  width:min(1200px,100%);max-width:100%;
+}
+body.nh-scope-recebimentos .rx-xml-review .rx-xml-document-bar{
+  display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,2.3fr) auto minmax(95px,.9fr);
+  align-items:center;gap:12px;padding:12px 14px;
+}
+body.nh-scope-recebimentos .rx-xml-doc-identity,
+body.nh-scope-recebimentos .rx-xml-doc-key,
+body.nh-scope-recebimentos .rx-xml-doc-stat{
+  display:grid;gap:4px;min-width:0
+}
+body.nh-scope-recebimentos .rx-xml-doc-key,
+body.nh-scope-recebimentos .rx-xml-doc-stat{border-left:1px solid #e0e5eb;padding-left:12px}
+body.nh-scope-recebimentos .rx-xml-doc-identity>strong{font-size:17px;color:#253344;font-weight:750}
+body.nh-scope-recebimentos .rx-xml-doc-identity>small{font-size:11px;color:#536477;overflow-wrap:anywhere}
+body.nh-scope-recebimentos .rx-xml-doc-key>small,
+body.nh-scope-recebimentos .rx-xml-doc-stat>small{font-size:10px;color:#657285;font-weight:600}
+body.nh-scope-recebimentos .rx-xml-doc-key>span{font-size:11px;color:#354354;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+body.nh-scope-recebimentos .rx-xml-doc-stat>strong{font-size:17px;color:#253344;font-weight:750;overflow-wrap:anywhere}
+body.nh-scope-recebimentos .rx-xml-lines-header,
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-item{
+  grid-template-columns:minmax(0,1.25fr) minmax(78px,.62fr) minmax(0,2fr) minmax(90px,.8fr) minmax(95px,.85fr);
+  gap:10px;padding:8px 12px;align-items:center;
+}
+body.nh-scope-recebimentos .rx-xml-lines-header{min-height:34px;box-sizing:border-box}
+body.nh-scope-recebimentos .rx-xml-lines-header>span:nth-child(2),
+body.nh-scope-recebimentos .rx-xml-lines-header>span:nth-child(n+4){text-align:center}
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-item{min-height:58px;box-sizing:border-box}
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-item:nth-child(odd){background:#f9fafb}
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-item-title>strong{font-size:13px;font-weight:700;line-height:1.35}
+body.nh-scope-recebimentos .rx-xml-line-number{font-size:11px;color:#647386}
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-note-quantity{justify-content:center}
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-note-quantity>strong{
+  background:#edf1f5;border-radius:5px;padding:6px 9px;min-width:55px;text-align:center;font-size:16px
+}
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-focus{display:contents}
+body.nh-scope-recebimentos .rx-xml-balance-cell{display:grid;justify-items:center;gap:3px;min-width:0;text-align:center}
+body.nh-scope-recebimentos .rx-xml-mobile-label{display:none}
+body.nh-scope-recebimentos .rx-xml-balance-number{
+  padding:5px 7px;max-width:100%;box-sizing:border-box;border-radius:5px;
+  color:#354354;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere
+}
+body.nh-scope-recebimentos .rx-xml-balance-cell.is-success .rx-xml-balance-number{background:#e6f1e9;color:#216343}
+body.nh-scope-recebimentos .rx-xml-balance-cell.is-danger .rx-xml-balance-number{background:#fae8e9;color:#a32b38}
+body.nh-scope-recebimentos .rx-xml-balance-cell.is-warning .rx-xml-balance-number{background:#fcf1da;color:#875b16;font-size:12px}
+body.nh-scope-recebimentos .rx-xml-balance-cell>small{font-size:10px;color:#536477;line-height:1.25;overflow-wrap:anywhere}
+body.nh-scope-recebimentos .rx-xml-select-shell{
+  position:relative;display:flex;align-items:center;min-width:0;
+}
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-picker .rx-xml-select-shell input[type="search"]{
+  padding-left:29px;padding-right:28px;font-weight:600;min-width:0;width:100%;
+}
+body.nh-scope-recebimentos .rx-xml-link-state{
+  position:absolute;left:9px;top:50%;transform:translateY(-50%);width:11px;height:11px;
+  box-sizing:border-box;border:1.5px solid #a4b1bf;border-radius:50%;pointer-events:none;
+}
+body.nh-scope-recebimentos .rx-xml-link-state[data-state="linked"]{background:#28774b;border-color:#28774b}
+body.nh-scope-recebimentos .rx-xml-link-state[data-state="linked"]::after{
+  content:"";position:absolute;width:5px;height:3px;left:1px;top:1px;border-left:1.5px solid #fff;border-bottom:1.5px solid #fff;transform:rotate(-45deg)
+}
+body.nh-scope-recebimentos .rx-xml-link-state[data-state="conversion"]{background:#c89128;border-color:#c89128}
+body.nh-scope-recebimentos .rx-xml-link-state[data-state="excess"]{background:#b94b55;border-color:#b94b55}
+body.nh-scope-recebimentos .rx-xml-select-arrow{
+  position:absolute;right:2px;top:1px;bottom:1px;width:25px;display:grid;place-items:center;
+  border:0;border-radius:4px;background:transparent;color:#657285;cursor:pointer;padding:0
+}
+body.nh-scope-recebimentos .rx-xml-select-arrow:hover{background:#edf1f5}
+body.nh-scope-recebimentos .rx-xml-review-footer{
+  display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;
+  padding:3px 2px 1px;color:#657285;font-size:11px;
+}
+body.nh-scope-recebimentos #rx-xml-review-counts{display:flex;flex-wrap:wrap;align-items:center;gap:7px 15px}
+body.nh-scope-recebimentos .rx-xml-count{display:inline-flex;gap:5px;align-items:center;color:#536477;font-size:11px}
+body.nh-scope-recebimentos .rx-xml-count i{width:8px;height:8px;flex:none;border-radius:50%;background:#a4b1bf}
+body.nh-scope-recebimentos .rx-xml-count[data-state="linked"] i{background:#28774b}
+body.nh-scope-recebimentos .rx-xml-count[data-state="conversion"] i{background:#c89128}
+body.nh-scope-recebimentos .rx-xml-count[data-state="excess"] i{background:#b94b55}
+body.nh-scope-recebimentos .rx-xml-count b{font-variant-numeric:tabular-nums;font-weight:700}
+body.nh-scope-recebimentos .rx-xml-view-source{margin-right:auto}
+@media(max-width:850px){
+  body.nh-scope-recebimentos .rx-xml-review .rx-xml-document-bar{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px}
+  body.nh-scope-recebimentos .rx-xml-doc-key{grid-column:1/-1;grid-row:2;border:0;padding:0}
+  body.nh-scope-recebimentos .rx-xml-doc-stat{border:0;padding:0}
+  body.nh-scope-recebimentos .rx-xml-doc-quantity{grid-column:2}
+  body.nh-scope-recebimentos .rx-xml-lines-header{display:none}
+  body.nh-scope-recebimentos .rx-xml-lines .rx-xml-item{grid-template-columns:minmax(0,1fr) auto;gap:7px 10px;padding:9px 10px}
+  body.nh-scope-recebimentos .rx-xml-lines .rx-xml-note-quantity{justify-content:flex-end}
+  body.nh-scope-recebimentos .rx-xml-lines .rx-xml-link-grid{grid-column:1/-1}
+  body.nh-scope-recebimentos .rx-xml-lines .rx-xml-focus{display:grid;grid-template-columns:1fr 1fr;grid-column:1/-1;gap:8px}
+  body.nh-scope-recebimentos .rx-xml-mobile-label{display:block;font-size:10px;color:#657285}
+  body.nh-scope-recebimentos .rx-xml-item[data-reconciliation="unselected"] .rx-xml-focus{display:none}
+  body.nh-scope-recebimentos .rx-xml-review-footer>span:last-child{display:none}
+}
