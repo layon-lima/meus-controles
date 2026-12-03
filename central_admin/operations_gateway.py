@@ -153,8 +153,8 @@ def rewrite_text(text, prefix, kind):
         # Antes dos scripts legados, inclusive os que capturam fetch na carga.
         confirmation = ('<link rel="stylesheet" href="/central/confirm-actions.css?v=20261125draft2">'
                         '<script src="/central/confirm-actions.js?v=20261125draft2"></script>'
-                        '<link rel="stylesheet" href="/central/form-drafts.css?v=20261125draft2">'
-                        '<script src="/central/form-drafts.js?v=20261125draft2"></script>')
+                        '<link rel="stylesheet" href="/central/form-drafts.css?v=20261203focus3">'
+                        '<script src="/central/form-drafts.js?v=20261203focus3"></script>')
         text = re.sub(r"<head(?:\s[^>]*)?>", lambda m: m.group(0) + confirmation, text, count=1, flags=re.I)
         if "</head>" in text:
             text = text.replace("</head>", css + js + "</head>", 1)
