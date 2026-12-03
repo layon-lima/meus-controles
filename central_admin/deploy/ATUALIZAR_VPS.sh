@@ -433,7 +433,7 @@ grep -Fq 'rx-supplier-card' "$APP/static/recebimentos.js" \
   || fail "Cards individuais de fornecedores ausentes."
 grep -Fq 'search:"",expanded:new Set(),searchCollapsed:new Set()' "$APP/static/recebimentos.js" \
   || fail "Fornecedores nao iniciam recolhidos."
-grep -Fq '/central/recebimentos.css?v=20261203rowfilter1' "$APP/static/recebimentos.html" \
+grep -Fq '/central/recebimentos.css?v=20261203summaryfilters1' "$APP/static/recebimentos.html" \
   || fail "Versao compacta do CSS nao carregada."
 # Recebimentos: arrastar XML e selecionar arquivo usam a mesma previa.
 grep -Fq 'id="rx-xml-drop"' "$APP/static/recebimentos.html" \
@@ -627,8 +627,8 @@ curl -fsS --max-time 20 -H "Cookie: $COOKIE" -H 'Cache-Control: no-cache' \
 grep -Fq 'rx-compact-header' "$TMP/rx-page" || fail "Cabecalho antigo de Recebimentos no HTTPS."
 for asset in recebimentos.js recebimentos.css recebimentos_imports.js; do
   VERSION=20261125unit4
-  if [[ "$asset" == recebimentos.css ]]; then VERSION=20261203rowfilter1; fi
-  if [[ "$asset" == recebimentos.js ]]; then VERSION=20261203rowfilter1; fi
+  if [[ "$asset" == recebimentos.css ]]; then VERSION=20261203summaryfilters1; fi
+  if [[ "$asset" == recebimentos.js ]]; then VERSION=20261203summaryfilters1; fi
   grep -Fq "/central/$asset?v=$VERSION" "$TMP/rx-page" \
     || fail "Recebimentos usa recurso antigo: $asset."
   curl -fsS --max-time 15 -H 'Cache-Control: no-cache' \
@@ -641,6 +641,9 @@ grep -Fq 'rx-supplier-card' "$APP/static/recebimentos.css" || fail "Estilo dos c
 grep -Fq 'rx-dialog-summary' "$APP/static/recebimentos.js" || fail "Resumo rapido nao recebeu dialogo proprio."
 grep -Fq 'width:100%;min-width:0;max-width:100%;table-layout:fixed' "$APP/static/recebimentos.css" || fail "Tabela do resumo ainda pode exceder a janela."
 grep -Fq 'rx-summary-search' "$APP/static/recebimentos.js" || fail "Pesquisa do resumo ausente."
+grep -Fq 'rx-summary-filters' "$APP/static/recebimentos.js" || fail "Filtros multiplos do resumo ausentes."
+grep -Fq 'Não recebido' "$APP/static/recebimentos.js" || fail "Novo status de pedidos ausente."
+grep -Fq '.rx-summary-filter-panel' "$APP/static/recebimentos.css" || fail "Estilos dos filtros do resumo ausentes."
 grep -Fq '/api/recebimentos/resumo.xlsx' "$APP/server.py" || fail "Exportador XLSX do resumo ausente."
 test -f "$APP/recebimentos_export.py" || fail "Gerador XLSX ausente."
 echo "OK: resumo rapido com pesquisa e exportacao XLSX atualizado."
