@@ -26,7 +26,7 @@
   };
   const store = {
     boards:[],controls:[],controlId:null,data:null,pending:[],tab:"pedidos",
-    search:"",expanded:new Set(),searchCollapsed:new Set(),busy:false,revision:0,orderViews:new Map()
+    search:"",expanded:new Set(),searchCollapsed:new Set(),busy:false,revision:0,orderViews:new Map(),notesView:{sort:null,filters:new Map()}
   };
   let modal=null;
   async function api(path,method="GET",body,kind="json") {
@@ -196,24 +196,34 @@
     {key:"remaining_qty",label:"Falta",cls:"rx-col-qty",numeric:true},
     {key:"status",label:"Situação",cls:"rx-col-status"}
   ];
+  const receiptColumns=[
+    {key:"invoice_number",label:"NF-e",cls:"rx-note-invoice"},
+    {key:"received_date",label:"Data",cls:"rx-note-date",value:r=>String(r.received_date||"").slice(0,10),format:v=>v?dateBr(v):"Em branco",date:true},
+    {key:"supplier",label:"Fornecedor",cls:"rx-note-supplier",value:r=>String(r.supplier||"Emitente não identificado")},
+    {key:"product",label:"Produto",cls:"rx-note-product"},
+    {key:"order_number",label:"Pedido",cls:"rx-note-order"},
+    {key:"received_qty",label:"Quantidade",cls:"rx-note-qty",numeric:true,value:r=>String(Number(r.received_qty||0))+" "+String(r.unit||""),format:v=>{const [n,...u]=String(v).split(" ");return (qty(Number(n))+" "+u.join(" ")).trim()},compare:(a,b)=>parseFloat(a)-parseFloat(b)||a.localeCompare(b,"pt-BR",{numeric:true})},
+    {key:"gfarm_status",label:"GFARM",cls:"rx-note-gfarm",value:r=>String(r.gfarm_status||"NAO_ENVIADO").replaceAll("_"," ")}
+  ];
   const orderStatus=p=>p.closed||p.status==="complete"?"Concluído":p.status==="partial"?"Parcial":"Não recebido";
   const supplierKey=p=>normal(p.supplier)||"sem fornecedor";
-  const orderValue=(p,col)=>col.key==="status"?orderStatus(p):col.numeric?Number(p[col.key]||0):String(p[col.key]||"");
-  const orderValueLabel=(v,col)=>col.numeric?qty(v):String(v||"Em branco");
+  const orderValue=(p,col)=>col.value?col.value(p):col.key==="status"?orderStatus(p):col.numeric?Number(p[col.key]||0):String(p[col.key]||"");
+  const orderValueLabel=(v,col)=>col.format?col.format(v):col.numeric?qty(v):String(v||"Em branco");
   const orderValueKey=(p,col)=>String(orderValue(p,col));
   function orderView(key){
     if(!store.orderViews.has(key))store.orderViews.set(key,{sort:null,filters:new Map()});
     return store.orderViews.get(key);
   }
-  function orderMatches(p,view,except){
-    return orderColumns.every(col=>col.key===except||!view.filters.has(col.key)||view.filters.get(col.key).has(orderValueKey(p,col)));
+  function orderMatches(p,view,except,columns=orderColumns){
+    return columns.every(col=>col.key===except||!view.filters.has(col.key)||view.filters.get(col.key).has(orderValueKey(p,col)));
   }
-  function orderCompare(a,b,col){
-    return col.numeric?orderValue(a,col)-orderValue(b,col):orderValue(a,col).localeCompare(orderValue(b,col),"pt-BR",{numeric:true,sensitivity:"base"});
+  function compareValues(a,b,col){
+    return col.compare?col.compare(a,b):col.numeric?Number(a)-Number(b):String(a).localeCompare(String(b),"pt-BR",{numeric:true,sensitivity:"base"});
   }
-  function orderFiltered(rows,view){
-    const result=rows.filter(p=>orderMatches(p,view));
-    const col=orderColumns.find(c=>c.key===view.sort?.key);
+  function orderCompare(a,b,col){return compareValues(orderValue(a,col),orderValue(b,col),col)}
+  function orderFiltered(rows,view,columns=orderColumns){
+    const result=rows.filter(p=>orderMatches(p,view,null,columns));
+    const col=columns.find(c=>c.key===view.sort?.key);
     if(col)result.sort((a,b)=>orderCompare(a,b,col)*(view.sort.dir==="desc"?-1:1));
     return result;
   }
@@ -264,23 +274,25 @@
   function openOrderFilter(button){
     if(modal||store.busy||!store.data)return;
     if(orderAnchor===button){closeOrderPopup(true);return}
-    const key=button.dataset.orderGroup,col=orderColumns.find(c=>c.key===button.dataset.orderFilter);
+    const notes=button.dataset.filterTable==="notes";
+    const columns=notes?receiptColumns:orderColumns;
+    const key=button.dataset.orderGroup,col=columns.find(c=>c.key===button.dataset.orderFilter);
     if(!col)return;
-    const view=orderView(key),source=orderSource().filter(p=>supplierKey(p)===key);
+    const view=notes?store.notesView:orderView(key),source=notes?receiptSource():orderSource().filter(p=>supplierKey(p)===key);
     // Incluir valores do grupo inteiro para permitir recuperar opções excluídas.
     const distinct=new Map();
     source.forEach(p=>distinct.set(orderValueKey(p,col),orderValue(p,col)));
     // Preservar a seleção de valores temporariamente ocultos pela pesquisa global.
     const previous=view.filters.get(col.key);
-    if(previous)previous.forEach(v=>{if(!distinct.has(v))distinct.set(v,col.numeric?Number(v):v)});
-    const values=[...distinct].sort((a,b)=>col.numeric?a[1]-b[1]:String(a[1]).localeCompare(String(b[1]),"pt-BR",{numeric:true,sensitivity:"base"}));
+    if(previous)previous.forEach(v=>{if(!distinct.has(v))distinct.set(v,col.numeric&&!col.value?Number(v):v)});
+    const values=[...distinct].sort((a,b)=>compareValues(a[1],b[1],col));
     const chosen=new Set(previous?[...previous]:values.map(([v])=>v));
     const rect=button.getBoundingClientRect();
     const panel=makeOrderPopup(button,
       '<header class="rx-order-popup-head"><strong>'+esc(col.label)+'</strong></header>'+
       '<div class="rx-order-popup-actions">'+
-      '<button type="button" class="rx-button" data-order-sort="asc">'+sortIcon("asc")+(col.numeric?"Menor para maior":"A → Z")+'</button>'+
-      '<button type="button" class="rx-button" data-order-sort="desc">'+sortIcon("desc")+(col.numeric?"Maior para menor":"Z → A")+'</button>'+
+      '<button type="button" class="rx-button" data-order-sort="asc">'+sortIcon("asc")+(col.date?"Mais antiga primeiro":col.numeric?"Menor para maior":"A → Z")+'</button>'+
+      '<button type="button" class="rx-button" data-order-sort="desc">'+sortIcon("desc")+(col.date?"Mais recente primeiro":col.numeric?"Maior para menor":"Z → A")+'</button>'+
       '<button type="button" class="rx-button" data-order-sort="none">Remover classificação</button></div>'+
       '<div class="rx-order-filter-values"><input type="search" class="rx-order-filter-search" placeholder="Pesquisar valores…" aria-label="Pesquisar valores do filtro">'+
       '<label class="rx-order-filter-choice"><input type="checkbox" data-order-all> <strong>Selecionar todos</strong></label>'+
@@ -346,24 +358,41 @@
           '</article>';
       }).join("");
   }
+  function receiptSource(){
+    return receipts().filter(r=>normal([r.invoice_number,r.access_key,r.product,r.supplier,r.order_number].join(" ")).includes(normal(store.search)));
+  }
+  function openReceiptActions(row,x,y){
+    if(modal||store.busy||!store.data)return;
+    const r=receipts().find(item=>String(item.id)===row.dataset.receiptRow);
+    if(!r)return;
+    const id=esc(r.id);
+    const panel=makeOrderPopup(row,
+      '<header class="rx-order-popup-head"><strong>NF-e '+esc(r.invoice_number)+'</strong><small>'+esc(r.supplier||"Emitente não identificado")+' · '+esc(r.product)+'</small></header>'+
+      '<div class="rx-order-popup-actions">'+
+      (r.gfarm_status==="NAO_ENVIADO"?'<button type="button" class="rx-button" data-action="gfarm" data-id="'+id+'">Enviar ao GFARM</button>':"")+
+      '<button type="button" class="rx-button" data-action="edit-receipt" data-id="'+id+'"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m14 5 5 5M4 20l4-1 12-12-4-4L4 15z"/></svg>Editar recebimento</button></div>',x,y,"Ações da nota recebida");
+    panel.querySelector("button")?.focus({preventScroll:true});
+  }
   function renderNotes(){
-    const data=receipts().filter(r=>normal([r.invoice_number,r.access_key,r.product,r.supplier,r.order_number].join(" ")).includes(normal(store.search)));
-    if(!data.length)return blank("Nenhuma nota encontrada","As notas conferidas aparecem nesta área.");
-    return '<div class="rx-group"><div class="rx-group-table"><table class="rx-table">'+
-      '<thead><tr><th>NF-e</th><th>Data</th><th>Fornecedor / produto</th><th>Pedido</th>'+
-      '<th class="rx-number">Quantidade</th><th>GFARM</th><th></th></tr></thead><tbody>'+
-      data.map(r=>'<tr><td><strong>'+esc(r.invoice_number)+'</strong><small>'+esc(r.access_key||"Sem chave")+'</small></td>'+
-        '<td>'+dateBr(r.received_date)+'</td>'+
-        '<td><strong>'+esc(r.supplier||"Emitente não identificado")+'</strong><small>'+esc(r.product)+'</small></td>'+
+    const view=store.notesView,source=receiptSource(),data=orderFiltered(source,view,receiptColumns);
+    const columns='<colgroup>'+receiptColumns.map(c=>'<col class="'+c.cls+'">').join("")+'</colgroup>'+
+      '<thead><tr>'+receiptColumns.map(col=>{
+        const sort=view.sort?.key===col.key?view.sort.dir:null,filtered=view.filters.has(col.key);
+        return '<th scope="col"'+(sort?' aria-sort="'+(sort==="asc"?"ascending":"descending")+'"':"")+' class="'+(col.numeric?"rx-number":"")+'">'+
+          '<button type="button" class="rx-order-filter'+(filtered||sort?' is-active':'')+'" data-filter-table="notes" data-order-filter="'+col.key+'" aria-expanded="false" aria-label="Filtrar e classificar '+esc(col.label)+'"><span>'+esc(col.label)+'</span>'+(sort?sortIcon(sort):"")+filterIcon+'</button></th>';
+      }).join("")+'</tr></thead>';
+    return '<div class="rx-group"><div class="rx-group-table rx-notes-table"><table class="rx-table">'+columns+'<tbody>'+
+      (data.length?data.map(r=>'<tr class="rx-receipt-line" data-receipt-row="'+esc(r.id)+'" tabindex="0" aria-label="'+esc("NF-e "+r.invoice_number+" · "+r.product+" · duplo clique ou Enter para ações")+'">'+
+        '<td><strong>'+esc(r.invoice_number)+'</strong><small class="rx-note-key" title="'+esc(r.access_key||"Sem chave")+'">'+esc(r.access_key||"Sem chave")+'</small></td>'+
+        '<td>'+esc(dateBr(r.received_date))+'</td>'+
+        '<td><strong>'+esc(r.supplier||"Emitente não identificado")+'</strong></td>'+
+        '<td>'+esc(r.product)+'</td>'+
         '<td>'+esc(r.order_number)+'</td><td class="rx-number">'+qty(r.received_qty)+' '+esc(r.unit)+'</td>'+
-        '<td><span class="rx-pill">'+esc(r.gfarm_status||"NAO_ENVIADO").replaceAll("_"," ")+'</span></td>'+
-        '<td><div class="rx-inline-actions">'+
-        (r.gfarm_status==="NAO_ENVIADO"?
-        '<button class="rx-button rx-button-small" data-action="gfarm" data-id="'+r.id+'">GFARM</button>':"")+
-        '<button class="rx-button rx-button-small" data-action="edit-receipt" data-id="'+r.id+'">Editar</button>'+
-        '</div></td></tr>').join("")+
+        '<td><span class="rx-pill">'+esc(r.gfarm_status||"NAO_ENVIADO").replaceAll("_"," ")+'</span></td></tr>').join(""):
+        '<tr><td colspan="7" class="rx-order-empty">'+(view.filters.size?'Nenhuma nota corresponde aos filtros. <button type="button" class="rx-button rx-button-small" data-order-reset="notes" data-filter-table="notes">Limpar filtros</button>':"Nenhuma nota encontrada.")+'</td></tr>')+
       '</tbody></table></div></div>';
   }
+
   function renderPending(){
     const entries=store.pending.filter(x=>normal([x.invoice_number,x.supplier,x.product,x.access_key].join(" ")).includes(normal(store.search)));
     if(!entries.length)return blank("Nenhum item sem pedido","Itens de NF-e aguardando vínculo aparecerão aqui.");
@@ -1236,7 +1265,7 @@
     const filter=e.target.closest("[data-order-filter]");
     if(filter){openOrderFilter(filter);return}
     const reset=e.target.closest("[data-order-reset]");
-    if(reset){orderView(reset.dataset.orderReset).filters.clear();render();return}
+    if(reset){(reset.dataset.filterTable==="notes"?store.notesView:orderView(reset.dataset.orderReset)).filters.clear();render();return}
     if(orderPopup&&(!orderPopup.contains(e.target)||e.target.closest("[data-action]")))closeOrderPopup();
     const menuToggle=e.target.closest("[data-rx-menu]");
     if(menuToggle){toggleActionMenu(menuToggle);return}
@@ -1267,19 +1296,25 @@
     store.searchFrame=renderSoon(()=>{store.searchFrame=null;render()});
   });
   $("#rx-control").addEventListener("change",e=>{
-    store.expanded.clear();store.searchCollapsed.clear();store.orderViews.clear();
+    store.expanded.clear();store.searchCollapsed.clear();store.orderViews.clear();store.notesView={sort:null,filters:new Map()};
     store.controlId=Number(e.target.value);loadAll(store.controlId);
   });
   $("#rx-refresh").addEventListener("click",()=>loadAll(cid()));
   document.addEventListener("dblclick",e=>{
-    const row=e.target.closest("[data-order-row]");
-    if(row&&!e.target.closest("button,input,a,select")){e.preventDefault();openOrderActions(row,e.clientX,e.clientY)}
+    const row=e.target.closest("[data-order-row],[data-receipt-row]");
+    if(row&&!e.target.closest("button,input,a,select")){
+      e.preventDefault();
+      if(row.hasAttribute("data-receipt-row"))openReceiptActions(row,e.clientX,e.clientY);
+      else openOrderActions(row,e.clientX,e.clientY);
+    }
   });
   document.addEventListener("keydown",e=>{
     if(e.key==="Escape"){
       if(modal)closeDialog();else if(orderPopup)closeOrderPopup(true);else closeActionMenus(true);
-    }else if(e.key==="Enter"&&e.target.matches("[data-order-row]")){
-      e.preventDefault();const r=e.target.getBoundingClientRect();openOrderActions(e.target,r.left+20,r.top+10);
+    }else if(e.key==="Enter"&&e.target.matches("[data-order-row],[data-receipt-row]")){
+      e.preventDefault();const r=e.target.getBoundingClientRect();
+      if(e.target.hasAttribute("data-receipt-row"))openReceiptActions(e.target,r.left+20,r.top+10);
+      else openOrderActions(e.target,r.left+20,r.top+10);
     }
   });
   window.addEventListener("resize",()=>closeOrderPopup());
