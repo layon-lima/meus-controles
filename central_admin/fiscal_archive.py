@@ -41,6 +41,8 @@ def connection():
           nonce TEXT NOT NULL DEFAULT '', requested TEXT NOT NULL DEFAULT '');
         CREATE TABLE IF NOT EXISTS jobs(
           digest TEXT PRIMARY KEY, expires INTEGER NOT NULL, owner TEXT DEFAULT '');
+        CREATE TABLE IF NOT EXISTS committed_batches(
+          nonce TEXT PRIMARY KEY, owner TEXT NOT NULL, response_hash TEXT NOT NULL, result TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS documents(
           owner TEXT NOT NULL, nsu TEXT NOT NULL, schema_name TEXT NOT NULL,
           key44 TEXT NOT NULL, xml_gzip BLOB NOT NULL, PRIMARY KEY(owner,nsu));
@@ -227,10 +229,17 @@ def commit(con,handler,p):
     d,j=job(con,handler)
     owner=owner_id(p.get("owner"))
     if j["owner"] and j["owner"]!=owner: raise PermissionError("Titular incompatível.")
+    nonce=str(p.get("nonce",""))
+    raw=str(p.get("response","")).encode("utf-8")
+    response_hash=hashlib.sha256(raw).hexdigest()
+    previous=con.execute("SELECT * FROM committed_batches WHERE nonce=?",(nonce,)).fetchone()
+    if previous:
+        if previous["owner"]!=owner or previous["response_hash"]!=response_hash:
+            raise ValueError("Lote já confirmado com conteúdo diferente.")
+        return json.loads(previous["result"])
     gate=con.execute("SELECT * FROM gates WHERE scope=?",(scope(owner),)).fetchone()
     if not gate or gate["owner"]!=owner or not gate["nonce"] or not secrets.compare_digest(gate["nonce"],str(p.get("nonce",""))):
         raise ValueError("Reserva inexistente. Não consulte a SEFAZ novamente para repetir este lote.")
-    raw=str(p.get("response","")).encode("utf-8")
     status,reported,maximum,motive,docs=read_response(raw)
     cursor=gate["requested"]
     now=int(time.time())
@@ -262,19 +271,18 @@ def commit(con,handler,p):
                 (cursor,status,now,reported,owner))
     con.execute("UPDATE gates SET nonce='',until_ts=? WHERE scope=?",(now if more else now+WAIT,scope(owner)))
     con.execute("UPDATE jobs SET owner=? WHERE digest=?",(owner,d))
-    return {"status":status,"message":motive,"nsu":cursor,"documents":len(docs),"more":more}
+    result={"status":status,"message":motive,"nsu":cursor,"documents":len(docs),"more":more}
+    con.execute("INSERT INTO committed_batches VALUES(?,?,?,?)",(nonce,owner,response_hash,json.dumps(result)))
+    return result
 
 def archive_search(con,q):
     q=normal(q).strip()
     if not q: return {"notes":[]}
     like="%"+q.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%"
-    rows=con.execute("""SELECT owner,key44,number,issuer,issuer_id,issued,total,complete,details FROM notes
+    rows=con.execute("""SELECT owner,key44,number,issuer,issuer_id,issued,total,complete FROM notes
        WHERE search_text LIKE ? ESCAPE '\\' OR number=? ORDER BY issued DESC,key44 LIMIT 100""",
        (like,q.lstrip("0"))).fetchall()
-    result=[]
-    for row in rows:
-        v=dict(row);v["details"]=json.loads(v["details"]);result.append(v)
-    return {"notes":result}
+    return {"notes":[dict(row) for row in rows]}
 
 def handle(handler):
     parsed_url=urlsplit(handler.path)
@@ -313,6 +321,11 @@ def handle(handler):
                     "pending":[dict(x) for x in con.execute("SELECT owner,until_ts FROM gates WHERE nonce<>''")]}
             elif action=="search":
                 result=archive_search(con,args.get("q",[""])[0][:200])
+            elif action=="detail":
+                owner=owner_id(args.get("owner",[""])[0]);key=args.get("key",[""])[0]
+                row=con.execute("SELECT owner,key44,number,issuer,issuer_id,issued,total,complete,details FROM notes WHERE owner=? AND key44=?",(owner,key)).fetchone()
+                if row is None: raise ValueError("NF-e não localizada.")
+                result=dict(row);result["details"]=json.loads(result["details"])
             elif action=="xml":
                 owner=owner_id(args.get("owner",[""])[0]);key=args.get("key",[""])[0]
                 row=con.execute("""SELECT d.xml_gzip FROM notes n JOIN documents d ON d.owner=n.owner AND d.nsu=n.nsu
@@ -324,7 +337,7 @@ def handle(handler):
         if action=="xml": handler.respond(200,result,"application/xml; charset=utf-8")
         else: handler.respond(200,result)
     except PermissionError as e: handler.respond(403,{"erro":str(e)})
-    except (ValueError,TypeError,ET.ParseError,OSError,sqlite3.Error) as e:
+    except (ValueError,TypeError,ET.ParseError,OSError,EOFError,sqlite3.Error) as e:
         # Não enviar XML, credenciais ou caminhos privados no erro.
         handler.respond(400,{"erro":str(e) if isinstance(e,ValueError) else "Não foi possível concluir a operação fiscal. Consulte o lote local."})
     return True
