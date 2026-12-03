@@ -655,16 +655,18 @@
     a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
-  async function fiscalBridge(){
-    const response=await fiscalRequest("bridge",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
-    downloadFiscal(await response.blob(),"Central-Fiscal.zip");
-    toast("Extraia o ZIP e execute Sincronizar.cmd no Windows. Ele recupera os titulares do FSist e seleciona os certificados automaticamente. Autorização válida por 2 horas.");
+  async function fiscalInstall(){
+    const response=await fiscalRequest("install",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+    downloadFiscal(await response.blob(),"Instalar-Central-Fiscal.zip");
+    toast("Extraia o ZIP e execute Instalar.cmd uma única vez no Windows dos certificados.");
   }
   function fiscalArchive(){
     const view=dialog("Arquivo fiscal NF-e","",
-      '<section class="rx-fiscal-toolbar" aria-label="Sincronização fiscal"><div class="rx-fiscal-toolbar-label"><strong>Sincronização</strong><small>Certificados do Windows · consulta manual</small></div>'+
-      '<div class="rx-fiscal-sync-actions"><button type="button" class="rx-button rx-button-primary" id="rx-fiscal-sync">Sincronizar titulares</button>'+
+      '<section class="rx-fiscal-toolbar" aria-label="Sincronização fiscal"><div class="rx-fiscal-toolbar-label"><strong>Sincronização</strong><small id="rx-fiscal-connection">Verificando ponte Windows…</small></div>'+
+      '<div class="rx-fiscal-sync-actions"><button type="button" class="rx-button" id="rx-fiscal-install">Instalar ponte Windows</button>'+
+      '<button type="button" class="rx-button rx-button-primary" id="rx-fiscal-sync" disabled>Sincronizar titulares</button>'+
       '<button type="button" class="rx-button" id="rx-fiscal-update">Atualizar situação</button></div></section>'+
+      '<section id="rx-fiscal-run" class="rx-fiscal-run" aria-live="polite" hidden></section>'+
       '<section id="rx-fiscal-status" class="rx-fiscal-status" aria-live="polite">Carregando situação…</section>'+
       '<section class="rx-fiscal-search"><label class="rx-field" for="rx-fiscal-query"><span>Pesquisar NF-e no arquivo local</span>'+
       '<input type="search" id="rx-fiscal-query" placeholder="Número da NF-e, chave, fornecedor ou produto" autocomplete="off"></label>'+
@@ -672,6 +674,35 @@
       '<div id="rx-fiscal-results" class="rx-fiscal-results"><p class="rx-fiscal-empty">Digite um número, chave ou fornecedor para localizar uma nota.</p></div>',null,"","fiscal");
     const query=view.body.querySelector("#rx-fiscal-query"),list=view.body.querySelector("#rx-fiscal-results");
     const info=view.body.querySelector("#rx-fiscal-status");
+    const connection=view.body.querySelector("#rx-fiscal-connection"),runBox=view.body.querySelector("#rx-fiscal-run");
+    const syncButton=view.body.querySelector("#rx-fiscal-sync"),installButton=view.body.querySelector("#rx-fiscal-install");
+    let bridgeBusy=false,starting=false,lastRunVersion="";
+    const refreshBridge=async()=>{
+      const state=await (await fiscalRequest("bridge-status")).json();
+      if(!connection.isConnected)return;
+      const run=state.run,active=!!run&&["queued","running"].includes(run.state);
+      bridgeBusy=active;
+      connection.textContent=state.online?"Ponte Windows conectada"+(state.device?.label?" · "+state.device.label:""):"Ponte Windows desconectada";
+      connection.classList.toggle("is-online",!!state.online);
+      syncButton.disabled=!state.online||active||starting;
+      installButton.disabled=active||starting;
+      installButton.hidden=!!state.online;
+      syncButton.textContent=active?"Sincronizando…":"Sincronizar titulares";
+      if(run){
+        const labels={queued:"Aguardando ponte",running:"Sincronização em andamento",completed:"Sincronização concluída",partial:"Sincronização parcial",failed:"Sincronização interrompida",expired:"Pedido expirado",interrupted:"Ponte interrompida"};
+        runBox.hidden=false;
+        runBox.innerHTML='<strong>'+esc(labels[run.state]||run.state)+'</strong><small>'+esc(run.message||"")+'</small>'+
+          '<small>'+esc(run.finished)+'/'+esc(run.total||"—")+' titulares · '+esc(run.documents)+' documentos recebidos</small>';
+        const version=[run.id,run.state,run.documents,run.finished].join(":");
+        if(version!==lastRunVersion){lastRunVersion=version;await update()}
+      }else runBox.hidden=true;
+    };
+    const pollBridge=async()=>{
+      if(!connection.isConnected)return;
+      try{await refreshBridge()}catch(e){connection.textContent="Não foi possível verificar a conexão";connection.classList.remove("is-online");syncButton.disabled=true}
+      if(connection.isConnected)setTimeout(pollBridge,3000);
+    };
+
     let serial=0;
     const error=e=>toast(e.message,true);
     const update=async()=>{
@@ -728,9 +759,18 @@
     };
     view.body.querySelector("#rx-fiscal-find").addEventListener("click",()=>find().catch(error));
     query.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();find().catch(error)}});
-    view.body.querySelector("#rx-fiscal-sync").addEventListener("click",async e=>{const button=e.currentTarget;button.disabled=true;try{await fiscalBridge()}catch(err){error(err)}finally{button.disabled=false}});
-    view.body.querySelector("#rx-fiscal-update").addEventListener("click",()=>update().catch(error));
+    installButton.addEventListener("click",async()=>{installButton.disabled=true;try{await fiscalInstall()}catch(err){error(err)}finally{installButton.disabled=false}});
+    syncButton.addEventListener("click",async()=>{
+      if(bridgeBusy||starting||syncButton.disabled)return;
+      if(!window.confirm("Iniciar a distribuição real de NF-e dos titulares autorizados? Não utilize outro distribuidor em paralelo."))return;
+      starting=true;syncButton.disabled=true;
+      try{await fiscalRequest("start",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});toast("Pedido enviado à ponte Windows. Acompanhe o andamento aqui.")}
+      catch(err){error(err)}
+      finally{starting=false;await refreshBridge().catch(error)}
+    });
+    view.body.querySelector("#rx-fiscal-update").addEventListener("click",()=>Promise.all([update(),refreshBridge()]).catch(error));
     update().catch(error);
+    pollBridge();
   }
   async function handleAction(button){
     const id=Number(button.dataset.id),action=button.dataset.action;
