@@ -467,6 +467,8 @@ grep -Fq 'function convertedTotal(quantity,factor)' "$APP/static/recebimentos_im
 grep -Fq 'function refreshXMLReconciliation' "$APP/static/recebimentos_imports.js" || fail "Destaque da conciliacao XML ausente."
 grep -Fq '.rx-xml-note-quantity' "$APP/static/recebimentos.css" || fail "Estilos de quantidade da nota ausentes."
 grep -Fq '.rx-xml-focus:empty' "$APP/static/recebimentos.css" || fail "Faixa compacta de saldo ausente."
+grep -Fq 'function ownsTarget' "$APP/static/form-drafts.js" || fail "Reconhecimento dos popups de formulario ausente."
+grep -Fq 'function outsideStep' "$APP/static/form-drafts.js" || fail "Modo foco de formulario ausente."
 grep -Fq 'function xmlDisplayName' "$APP/static/recebimentos_imports.js" || fail "Descricao visual da NF-e ausente."
 grep -Fq '.rx-xml-lines-header' "$APP/static/recebimentos.css" || fail "Layout em linhas da NF-e ausente."
 grep -Fq 'function xmlPickerGeometry' "$APP/static/recebimentos_imports.js" || fail "Posicionamento do seletor flutuante ausente."
@@ -565,7 +567,7 @@ for entry in '' 'modules/contas/' 'modules/funcionarios/' 'modules/documentos/' 
   grep -Fq "$THEME_URL" "$TMP/theme-page" \
     || fail "Pagina publica $entry nao carrega o tema Horizonte."
   grep -Fq '/central/confirm-actions.js?v=20261125draft2' "$TMP/theme-page" || fail "Notificacoes de resultado ausentes em $entry."
-  grep -Fq '/central/form-drafts.js?v=20261125draft2' "$TMP/theme-page" || fail "Protecao de formularios ausente em $entry."
+  grep -Fq '/central/form-drafts.js?v=20261203focus3' "$TMP/theme-page" || fail "Protecao de formularios ausente em $entry."
   if grep -Eq '/icons/brand\.svg|/static/icons\.svg#logo|class="mr-logo"[^>]*>MC<' "$TMP/theme-page"; then
     fail "Pagina $entry ainda possui marca antiga."
   fi
