@@ -10,7 +10,7 @@
   <meta name="theme-color" content="#f1f6fc">
   <meta name="color-scheme" content="light">
   <title>Recebimentos · Central Novo Horizonte</title>
-  <link rel="stylesheet" href="/central/recebimentos.css?v=20261203summaryfilters2">
+  <link rel="stylesheet" href="/central/recebimentos.css?v=20261203receivebar1">
   <link rel="stylesheet" href="/central/launcher.css?v=20261120g">
   <link rel="stylesheet" href="/central/horizon-theme.css?v=20261202moduleicons1">
   <link rel="icon" type="image/svg+xml" href="/central/module-icon/recebimentos.svg?v=1">
@@ -48,27 +48,29 @@
       <div class="rx-toolbar">
         <div class="rx-actions">
           <div class="rx-action-group">
-            <button type="button" class="rx-button rx-action-toggle rx-button-primary" data-rx-menu="rx-menu-orders" aria-expanded="false" aria-controls="rx-menu-orders">+ Pedido / produto<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-            <div id="rx-menu-orders" class="rx-action-menu" hidden>
-              <button type="button" data-action="new-item" class="rx-button">+ Produto / pedido</button>
-              <button type="button" data-action="pdf" class="rx-button">Importar pedido PDF</button>
-            </div>
-          </div>
-          <div class="rx-action-group">
-            <button type="button" class="rx-button rx-action-toggle" data-rx-menu="rx-menu-notes" aria-expanded="false" aria-controls="rx-menu-notes">Receber NF-e<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <button type="button" class="rx-button rx-action-toggle rx-button-primary" data-rx-menu="rx-menu-notes" aria-expanded="false" aria-controls="rx-menu-notes"><svg class="rx-tool-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v4M8.5 14.5 12 18l3.5-3.5"/></svg><span>Receber NF-e</span><svg class="rx-tool-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
             <div id="rx-menu-notes" class="rx-action-menu" hidden>
               <button type="button" data-action="xml" class="rx-button">Conferir NF-e XML</button>
               <button type="button" data-action="manual" class="rx-button">NF-e manual</button>
             </div>
           </div>
-          <button type="button" data-action="fiscal-archive" class="rx-button">Arquivo fiscal NF-e</button>
           <div class="rx-action-group">
-            <button type="button" class="rx-button rx-action-toggle" data-rx-menu="rx-menu-more" aria-expanded="false" aria-controls="rx-menu-more">Mais<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <button type="button" class="rx-button rx-action-toggle" data-rx-menu="rx-menu-orders" aria-expanded="false" aria-controls="rx-menu-orders"><svg class="rx-tool-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H5a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9zM14 2v7h7M12 12v6M9 15h6"/></svg><span>Pedidos</span><svg class="rx-tool-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <div id="rx-menu-orders" class="rx-action-menu" hidden>
+              <button type="button" data-action="new-item" class="rx-button">+ Produto / pedido</button>
+              <button type="button" data-action="pdf" class="rx-button">Importar pedido PDF</button>
+            </div>
+          </div>
+          <button type="button" data-action="fiscal-archive" class="rx-button rx-tool-button"><svg class="rx-tool-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v12h14V8M10 12h4"/></svg><span>Arquivo fiscal</span></button>
+          <div class="rx-action-secondary">
+            <button type="button" data-action="quick-summary" class="rx-button rx-tool-button"><svg class="rx-tool-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V4h16v16zM8 15v-3m4 3V8m4 7v-5"/></svg><span>Resumo rápido</span></button>
+          <div class="rx-action-group">
+            <button type="button" class="rx-button rx-action-toggle" data-rx-menu="rx-menu-more" aria-expanded="false" aria-controls="rx-menu-more"><svg class="rx-tool-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg><span>Mais</span><svg class="rx-tool-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
             <div id="rx-menu-more" class="rx-action-menu" hidden>
-              <button type="button" data-action="quick-summary" class="rx-button">Resumo rápido</button>
               <button type="button" data-action="import-json" class="rx-button">Importar JSON</button>
               <button type="button" data-action="restore-issuer" class="rx-button">Recuperar emitente</button>
             </div>
+          </div>
           </div>
         </div>
       </div>
