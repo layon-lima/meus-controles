@@ -422,6 +422,8 @@ grep -Fq 'def enroll(con,handler,p):' "$APP/fiscal_archive.py" || fail "Cadastro
 grep -Fq 'ultNSUNFe' "$APP/fiscal_bridge.ps1" || fail "Importacao de NSU do FSist ausente."
 grep -Fq 'data-action="fiscal-archive"' "$APP/static/recebimentos.html" || fail "Botao do arquivo fiscal ausente."
 grep -Fq 'data-rx-menu="rx-menu-orders"' "$APP/static/recebimentos.html" || fail "Menu compacto de pedidos ausente."
+grep -Fq 'rx-action-toggle rx-button-primary" data-rx-menu="rx-menu-notes"' "$APP/static/recebimentos.html" || fail "Receber NF-e deve ser a acao principal."
+grep -Fq 'data-action="quick-summary" class="rx-button rx-tool-button"' "$APP/static/recebimentos.html" || fail "Acesso direto ao resumo ausente."
 grep -Fq 'function closeActionMenus' "$APP/static/recebimentos.js" || fail "Controle dos menus de acoes ausente."
 grep -Fq 'function openOrderActions' "$APP/static/recebimentos.js" || fail "Menu de acoes por duplo clique ausente."
 grep -Fq 'function openOrderFilter' "$APP/static/recebimentos.js" || fail "Filtros dos pedidos ausentes."
@@ -433,7 +435,7 @@ grep -Fq 'rx-supplier-card' "$APP/static/recebimentos.js" \
   || fail "Cards individuais de fornecedores ausentes."
 grep -Fq 'search:"",expanded:new Set(),searchCollapsed:new Set()' "$APP/static/recebimentos.js" \
   || fail "Fornecedores nao iniciam recolhidos."
-grep -Fq '/central/recebimentos.css?v=20261203summaryfilters2' "$APP/static/recebimentos.html" \
+grep -Fq '/central/recebimentos.css?v=20261203receivebar1' "$APP/static/recebimentos.html" \
   || fail "Versao compacta do CSS nao carregada."
 # Recebimentos: arrastar XML e selecionar arquivo usam a mesma previa.
 grep -Fq 'id="rx-xml-drop"' "$APP/static/recebimentos.html" \
@@ -627,7 +629,7 @@ curl -fsS --max-time 20 -H "Cookie: $COOKIE" -H 'Cache-Control: no-cache' \
 grep -Fq 'rx-compact-header' "$TMP/rx-page" || fail "Cabecalho antigo de Recebimentos no HTTPS."
 for asset in recebimentos.js recebimentos.css recebimentos_imports.js; do
   VERSION=20261125unit4
-  if [[ "$asset" == recebimentos.css ]]; then VERSION=20261203summaryfilters2; fi
+  if [[ "$asset" == recebimentos.css ]]; then VERSION=20261203receivebar1; fi
   if [[ "$asset" == recebimentos.js ]]; then VERSION=20261203summaryfilters2; fi
   grep -Fq "/central/$asset?v=$VERSION" "$TMP/rx-page" \
     || fail "Recebimentos usa recurso antigo: $asset."
