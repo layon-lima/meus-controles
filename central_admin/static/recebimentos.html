@@ -10,12 +10,12 @@
   <meta name="theme-color" content="#f1f6fc">
   <meta name="color-scheme" content="light">
   <title>Recebimentos · Central Novo Horizonte</title>
-  <link rel="stylesheet" href="/central/recebimentos.css?v=20261203fiscal4">
+  <link rel="stylesheet" href="/central/recebimentos.css?v=20261203toolbar1">
   <link rel="stylesheet" href="/central/launcher.css?v=20261120g">
   <link rel="stylesheet" href="/central/horizon-theme.css?v=20261202moduleicons1">
   <link rel="icon" type="image/svg+xml" href="/central/module-icon/recebimentos.svg?v=1">
   <script src="/central/recebimentos_imports.js?v=20261125unit4" defer></script>
-  <script src="/central/recebimentos.js?v=20261203fiscal6" defer></script>
+  <script src="/central/recebimentos.js?v=20261203toolbar1" defer></script>
   <script src="/central/launcher.js?v=20261202moduleicons1" defer></script>
 </head>
 <body class="central-operational nh-scope-recebimentos nh-native-screen">
@@ -47,14 +47,29 @@
       </div>
       <div class="rx-toolbar">
         <div class="rx-actions">
-          <button type="button" data-action="new-item" class="rx-button rx-button-primary">+ Produto / pedido</button>
-          <button type="button" data-action="pdf" class="rx-button">Importar pedido PDF</button>
-          <button type="button" data-action="xml" class="rx-button">Conferir NF-e XML</button>
-          <button type="button" data-action="manual" class="rx-button">NF-e manual</button>
-          <button type="button" data-action="import-json" class="rx-button">Importar JSON</button>
-          <button type="button" data-action="restore-issuer" class="rx-button">Recuperar emitente</button>
-          <button type="button" data-action="quick-summary" class="rx-button">Resumo rápido</button>
+          <div class="rx-action-group">
+            <button type="button" class="rx-button rx-action-toggle rx-button-primary" data-rx-menu="rx-menu-orders" aria-expanded="false" aria-controls="rx-menu-orders">+ Pedido / produto<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <div id="rx-menu-orders" class="rx-action-menu" hidden>
+              <button type="button" data-action="new-item" class="rx-button">+ Produto / pedido</button>
+              <button type="button" data-action="pdf" class="rx-button">Importar pedido PDF</button>
+            </div>
+          </div>
+          <div class="rx-action-group">
+            <button type="button" class="rx-button rx-action-toggle" data-rx-menu="rx-menu-notes" aria-expanded="false" aria-controls="rx-menu-notes">Receber NF-e<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <div id="rx-menu-notes" class="rx-action-menu" hidden>
+              <button type="button" data-action="xml" class="rx-button">Conferir NF-e XML</button>
+              <button type="button" data-action="manual" class="rx-button">NF-e manual</button>
+            </div>
+          </div>
           <button type="button" data-action="fiscal-archive" class="rx-button">Arquivo fiscal NF-e</button>
+          <div class="rx-action-group">
+            <button type="button" class="rx-button rx-action-toggle" data-rx-menu="rx-menu-more" aria-expanded="false" aria-controls="rx-menu-more">Mais<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <div id="rx-menu-more" class="rx-action-menu" hidden>
+              <button type="button" data-action="quick-summary" class="rx-button">Resumo rápido</button>
+              <button type="button" data-action="import-json" class="rx-button">Importar JSON</button>
+              <button type="button" data-action="restore-issuer" class="rx-button">Recuperar emitente</button>
+            </div>
+          </div>
         </div>
       </div>
       <div class="rx-filterbar">
