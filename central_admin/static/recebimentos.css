@@ -678,3 +678,56 @@ body.nh-scope-recebimentos .rx-invoice-no-match{padding:9px;color:#657285;font-s
   body.nh-scope-recebimentos .rx-invoice-meta>.rx-field:first-child{grid-column:1/-1}
   body.nh-scope-recebimentos .rx-invoice-details-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+
+/* Conciliação XML: quantidade e pedido têm prioridade sobre metadados. */
+body.nh-scope-recebimentos .rx-xml-item-head{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:9px;
+}
+body.nh-scope-recebimentos .rx-xml-item-title{flex:1;min-width:0;display:grid;gap:4px}
+body.nh-scope-recebimentos .rx-xml-item-title>strong{font-size:13px;color:#293747}
+body.nh-scope-recebimentos .rx-xml-note-quantity{
+  flex:none;min-width:122px;display:grid;gap:3px;padding:7px 11px;border-radius:6px;
+  background:#303740;color:#fff;text-align:right;
+}
+body.nh-scope-recebimentos .rx-xml-note-quantity>span{font-size:10px;font-weight:550;color:#e1e6ec}
+body.nh-scope-recebimentos .rx-xml-note-quantity>strong{font-size:20px;font-weight:750;color:#fff;font-variant-numeric:tabular-nums}
+body.nh-scope-recebimentos .rx-xml-focus{
+  display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr) minmax(0,1fr);
+  gap:6px;margin:0 0 10px;
+}
+body.nh-scope-recebimentos .rx-xml-focus-cell{
+  display:flex;flex-direction:column;justify-content:center;gap:4px;padding:9px 10px;min-width:0;
+  background:#f5f7f9;border:1px solid #e0e5eb;border-radius:6px;
+}
+body.nh-scope-recebimentos .rx-xml-focus-cell>span{font-size:10px;font-weight:650;color:#536477}
+body.nh-scope-recebimentos .rx-xml-focus-cell>strong{font-size:17px;line-height:1.25;color:#263444;font-weight:750;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+body.nh-scope-recebimentos .rx-xml-focus-cell>small{font-size:11px;line-height:1.35;color:#536477}
+body.nh-scope-recebimentos .rx-xml-focus-cell.is-order>strong{font-size:14px}
+body.nh-scope-recebimentos .rx-xml-focus-cell.is-success{background:#edf5ef;border-color:#d3e6d8}
+body.nh-scope-recebimentos .rx-xml-focus-cell.is-success>strong{color:#216343}
+body.nh-scope-recebimentos .rx-xml-focus-cell.is-danger{background:#fceff0;border-color:#ebc9cd}
+body.nh-scope-recebimentos .rx-xml-focus-cell.is-danger>strong{color:#a32b38}
+body.nh-scope-recebimentos .rx-xml-focus-cell.is-warning{background:#fff7e7;border-color:#eadbb6}
+body.nh-scope-recebimentos .rx-xml-focus-cell.is-warning>strong{font-size:13px;color:#875b16}
+body.nh-scope-recebimentos .rx-xml-focus-cell.is-converted{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:space-between;padding:6px 10px}
+body.nh-scope-recebimentos .rx-xml-focus-cell.is-converted>strong{font-size:14px}
+body.nh-scope-recebimentos .rx-xml-picker input[type="search"]{font-size:13px;font-weight:650;color:#293747}
+body.nh-scope-recebimentos .rx-xml-option{padding:9px 11px}
+body.nh-scope-recebimentos .rx-xml-option-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+body.nh-scope-recebimentos .rx-xml-option-heading>strong{font-size:13px;color:#293747}
+body.nh-scope-recebimentos .rx-xml-option-balance{flex:none;font-size:15px;font-weight:750;color:#293747;font-variant-numeric:tabular-nums}
+body.nh-scope-recebimentos .rx-xml-option-balance small{font-size:10px;color:#536477;font-weight:500}
+body.nh-scope-recebimentos .rx-xml-option-description,.rx-xml-option-note{display:block;font-size:11px;line-height:1.5;color:#536477}
+body.nh-scope-recebimentos .rx-xml-option-note b{font-size:12px;color:#293747;font-weight:700}
+body.nh-scope-recebimentos .rx-xml-option:disabled{opacity:.85}
+body.nh-scope-recebimentos .rx-xml-option:disabled .rx-xml-option-balance{color:#a32b38}
+@media(max-width:650px){
+  body.nh-scope-recebimentos .rx-xml-item-head{gap:7px}
+  body.nh-scope-recebimentos .rx-xml-note-quantity{min-width:90px;padding:6px 8px}
+  body.nh-scope-recebimentos .rx-xml-note-quantity>strong{font-size:17px}
+  body.nh-scope-recebimentos .rx-xml-focus{grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.nh-scope-recebimentos .rx-xml-focus-cell.is-order{grid-column:1/-1}
+  body.nh-scope-recebimentos .rx-xml-focus-cell>strong{font-size:15px}
+  body.nh-scope-recebimentos .rx-xml-option-heading{align-items:flex-start;flex-wrap:wrap}
+}
