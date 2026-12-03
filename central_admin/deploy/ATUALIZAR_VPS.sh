@@ -441,7 +441,7 @@ grep -Fq 'function decorateReceiptTables' "$APP/static/recebimentos.js" || fail 
 grep -Fq '.rx-column-resize' "$APP/static/recebimentos.css" || fail "Redimensionamento de colunas ausente."
 grep -Fq 'function refreshNoteChecks' "$APP/static/recebimentos.js" || fail "Conferencia temporaria de notas ausente."
 grep -Fq 'function noteReviewSearch' "$APP/static/recebimentos.js" || fail "Foco automatico da conferencia ausente."
-grep -Fq 'if(marked)noteReviewSearch(true)' "$APP/static/recebimentos.js" || fail "Limpeza da busca apos marcar nota ausente."
+grep -Fq 'if(marked)noteReviewSearch()' "$APP/static/recebimentos.js" || fail "Retorno de foco apos marcar nota ausente."
 grep -Fq '.rx-notes-table .rx-receipt-line.is-checked' "$APP/static/recebimentos.css" || fail "Estilo das notas marcadas ausente."
 grep -Fq 'data-order-row' "$APP/static/recebimentos.js" || fail "Linhas interativas ausentes."
 grep -Fq '.rx-order-popup' "$APP/static/recebimentos.css" || fail "Estilos dos menus de pedidos ausentes."
@@ -658,7 +658,7 @@ for asset in recebimentos.js recebimentos.css recebimentos_imports.js; do
   VERSION=20261125unit4
   if [[ "$asset" == recebimentos_imports.js ]]; then VERSION=20261203xmlreview3; fi
   if [[ "$asset" == recebimentos.css ]]; then VERSION=20261203columns1; fi
-  if [[ "$asset" == recebimentos.js ]]; then VERSION=20261203reviewfocus1; fi
+  if [[ "$asset" == recebimentos.js ]]; then VERSION=20261203reviewfocus2; fi
   grep -Fq "/central/$asset?v=$VERSION" "$TMP/rx-page" \
     || fail "Recebimentos usa recurso antigo: $asset."
   curl -fsS --max-time 15 -H 'Cache-Control: no-cache' \
