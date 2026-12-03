@@ -1109,3 +1109,40 @@ body.nh-scope-recebimentos .rx-notes-table.is-checking .rx-note-order{width:12%}
 body.nh-scope-recebimentos .rx-notes-table .rx-table .rx-note-check-cell{text-align:center;padding:0 4px}
 body.nh-scope-recebimentos .rx-note-check-cell input[type="checkbox"]{appearance:auto!important;accent-color:#26734d;width:16px!important;height:16px!important;min-height:0!important;margin:0!important;padding:0!important;vertical-align:middle;cursor:pointer}
 body.nh-scope-recebimentos .rx-notes-table .rx-receipt-line.is-checked>td{background:#eaf4ed!important}
+
+
+/* Colunas personalizáveis: mover pelo grip, redimensionar pela borda direita. */
+body.nh-scope-recebimentos #rx-results,
+body.nh-scope-recebimentos #rx-results>.rx-group,
+body.nh-scope-recebimentos #rx-results .rx-group-table{min-width:0;max-width:100%}
+body.nh-scope-recebimentos .rx-custom-columns{table-layout:fixed}
+body.nh-scope-recebimentos .rx-custom-columns th[data-rx-column]{
+  position:relative;padding:0 10px 0 20px;user-select:none
+}
+body.nh-scope-recebimentos .rx-custom-columns .rx-order-filter{min-width:0;gap:3px;padding:0 2px}
+body.nh-scope-recebimentos .rx-custom-columns .rx-order-filter span{min-width:0}
+body.nh-scope-recebimentos .rx-column-grab{
+  position:absolute;left:2px;top:0;bottom:0;width:16px;min-width:0!important;min-height:0!important;
+  display:grid;place-items:center;border:0!important;background:transparent!important;
+  box-shadow:none!important;padding:0!important;color:#8794a3!important;cursor:grab;touch-action:none;
+}
+body.nh-scope-recebimentos .rx-column-grab:hover{color:#34485d!important}
+body.nh-scope-recebimentos .rx-column-resize{
+  position:absolute;right:0;top:0;bottom:0;width:9px;z-index:2;
+  cursor:col-resize;touch-action:none;
+}
+body.nh-scope-recebimentos .rx-column-resize::after{
+  content:"";position:absolute;right:2px;top:8px;bottom:8px;width:1px;
+  background:#cbd2da;border-radius:2px;
+}
+body.nh-scope-recebimentos .rx-column-resize:hover::after,
+body.nh-scope-recebimentos .rx-column-resize:focus-visible::after{
+  width:2px;background:#597994;
+}
+body.nh-scope-recebimentos .rx-column-grab:focus-visible,
+body.nh-scope-recebimentos .rx-column-resize:focus-visible{outline:2px solid #6d91b6;outline-offset:-2px}
+body.nh-scope-recebimentos .rx-custom-columns th.rx-column-before{box-shadow:inset 3px 0 #597994!important}
+body.nh-scope-recebimentos .rx-custom-columns th.rx-column-after{box-shadow:inset -3px 0 #597994!important}
+body.rx-columns-moving,body.rx-columns-moving *{cursor:grabbing!important;user-select:none!important}
+body.rx-columns-resizing,body.rx-columns-resizing *{cursor:col-resize!important;user-select:none!important}
+body.nh-scope-recebimentos .rx-custom-columns td{overflow-wrap:anywhere}
