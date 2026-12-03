@@ -379,7 +379,12 @@
     const header=document.createElement("section");
     header.className="nh-detail-header nh-detail-"+mode;
     header.setAttribute("aria-label","Resumo do controle");
-    if(heading){
+    const compactReview=active==="transportadoras"&&mode==="caminhao"&&navigation&&root.querySelector("#truck-panel-checks");
+    if(compactReview){
+      // Na conferência, abas e ações usam uma única faixa; conservar os nós/eventos originais.
+      header.classList.add("nh-review-toolbar");
+      header.append(navigation);
+    }else if(heading){
       heading.classList.add("nh-detail-heading");
       header.append(heading);
     }else if(navigation){
@@ -390,7 +395,7 @@
       metrics.classList.add("nh-detail-metrics");
       header.append(metrics);
     }
-    if(actions){
+    if(actions&&!compactReview){
       actions.classList.add("nh-detail-actions");
       header.append(actions);
     }
