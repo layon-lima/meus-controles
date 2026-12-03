@@ -1080,3 +1080,32 @@ body.nh-scope-recebimentos .rx-xml-review-footer{padding:1px 2px;gap:5px}
   body.nh-scope-recebimentos .rx-xml-lines .rx-xml-focus{grid-column:1/-1}
   body.nh-scope-recebimentos .rx-xml-lines .rx-xml-link-heading .rx-xml-no-order{font-size:11px}
 }
+
+
+/* Notas recebidas: colunas independentes, filtros e conferência temporária. */
+body.nh-scope-recebimentos .rx-notes-table .rx-table{table-layout:fixed;min-width:980px}
+body.nh-scope-recebimentos .rx-notes-table .rx-note-invoice{width:22%}
+body.nh-scope-recebimentos .rx-notes-table .rx-note-date{width:9%}
+body.nh-scope-recebimentos .rx-notes-table .rx-note-supplier{width:19%}
+body.nh-scope-recebimentos .rx-notes-table .rx-note-product{width:18%}
+body.nh-scope-recebimentos .rx-notes-table .rx-note-order{width:13%}
+body.nh-scope-recebimentos .rx-notes-table .rx-note-qty{width:10%}
+body.nh-scope-recebimentos .rx-notes-table .rx-note-gfarm{width:9%}
+body.nh-scope-recebimentos .rx-notes-table .rx-table th{padding:0 8px}
+body.nh-scope-recebimentos .rx-notes-table .rx-table td{overflow-wrap:anywhere}
+body.nh-scope-recebimentos .rx-notes-table .rx-note-key{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+body.nh-scope-recebimentos .rx-notes-table .rx-receipt-line{cursor:pointer;touch-action:manipulation}
+body.nh-scope-recebimentos .rx-notes-table .rx-receipt-line:hover>td{background:#eaf1f7}
+body.nh-scope-recebimentos .rx-receipt-line:focus-visible{outline:2px solid #6d91b6;outline-offset:-2px}
+body.nh-scope-recebimentos .rx-note-review-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:7px 10px;border-bottom:1px solid #dce0e5;background:#fff}
+body.nh-scope-recebimentos .rx-note-review-bar #rx-note-check-count{font-size:12px;color:#536477;font-variant-numeric:tabular-nums}
+body.nh-scope-recebimentos .rx-note-review-bar [data-note-review-clear]{margin-left:auto}
+body.nh-scope-recebimentos .rx-notes-table.is-checking .rx-table{min-width:1020px}
+body.nh-scope-recebimentos .rx-notes-table .rx-note-check-col{width:4%}
+body.nh-scope-recebimentos .rx-notes-table.is-checking .rx-note-invoice{width:21%}
+body.nh-scope-recebimentos .rx-notes-table.is-checking .rx-note-supplier{width:18%}
+body.nh-scope-recebimentos .rx-notes-table.is-checking .rx-note-product{width:17%}
+body.nh-scope-recebimentos .rx-notes-table.is-checking .rx-note-order{width:12%}
+body.nh-scope-recebimentos .rx-notes-table .rx-table .rx-note-check-cell{text-align:center;padding:0 4px}
+body.nh-scope-recebimentos .rx-note-check-cell input[type="checkbox"]{appearance:auto!important;accent-color:#26734d;width:16px!important;height:16px!important;min-height:0!important;margin:0!important;padding:0!important;vertical-align:middle;cursor:pointer}
+body.nh-scope-recebimentos .rx-notes-table .rx-receipt-line.is-checked>td{background:#eaf4ed!important}
