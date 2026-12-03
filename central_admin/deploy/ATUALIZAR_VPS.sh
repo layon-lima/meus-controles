@@ -347,6 +347,8 @@ grep -Fq 'function installFreightWindow(app)' "$APP/static/operations.js" || fai
 grep -Fq 'function freightWindowPosition(' "$APP/static/operations.js" || fail "Limites de arraste ausentes."
 grep -Fq '.truck-entry-form.nh-freight-floating' "$APP/static/operations.css" || fail "Estilo da janela de fretes ausente."
 grep -Fq '.nh-review-toolbar' "$APP/static/operations.css" || fail "Layout compacto da conferencia ausente."
+grep -Fq 'function mountReviewGroups(app)' "$APP/static/operations.js" || fail "Categorias recolhiveis ausentes."
+grep -Fq '.nh-review-row-collapsed' "$APP/static/operations.css" || fail "Estilo dos grupos recolhiveis ausente."
 grep -Fq 'header.append(navigation)' "$APP/static/operations.js" || fail "Faixa unica da conferencia ausente."
 grep -Fq 'this.navigate("control",freightOpening,{replace:true})' "$APP/static/operations.js" || fail "Transportadoras ainda depende da lista de controles."
 grep -Fq 'function paintTargetWhileLoading(' "$APP/static/operations.js" \
@@ -458,7 +460,7 @@ grep -Fq 'body.central-operational #main{max-width:none!important;' "$APP/static
   || fail "Modulos operacionais continuam com largura limitada."
 grep -Fq '.nh-documents{width:100%;max-width:none;' "$APP/static/operations.css" \
   || fail "Modulo Documentos ainda possui limite de largura fixo."
-grep -Fq 'operations.css?v=20261203conferencia1' "$APP/operations_gateway.py" \
+grep -Fq 'operations.css?v=20261203conferencia2' "$APP/operations_gateway.py" \
   || fail "Modulo legado nao recebe CSS atualizado de largura fluida."
 echo "OK: paginas da Central preparadas para ocupar a largura do monitor."
 # Verifica se o motor de origem continua a responder no mesmo banco.
