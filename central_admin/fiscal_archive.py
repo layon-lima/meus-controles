@@ -204,7 +204,7 @@ def body(handler):
 def job(con, handler):
     token=handler.headers.get("Authorization","")
     if not re.fullmatch(r"Bearer [A-Za-z0-9_-]{43}",token):
-        raise PermissionError("Abra uma sincronização nova na Central.")
+        raise PermissionError("Inicie uma nova sincronização na Central.")
     d=digest(token[7:])
     j=con.execute("SELECT * FROM jobs WHERE digest=? AND expires>?",(d,int(time.time()))).fetchone()
     if j is None: raise PermissionError("Autorização expirada. Inicie uma nova sincronização na Central.")
@@ -446,20 +446,8 @@ def handle(handler):
             else: handler.respond(200,result)
             return True
         if action=="bridge" and handler.command=="POST":
-            if not access.trusted_origin(handler.headers.get("Origin","")): raise PermissionError("Origem não autorizada.")
-            body(handler)
-            token=secrets.token_urlsafe(32)
-            with connection() as con:
-                now=int(time.time())
-                con.execute("DELETE FROM jobs WHERE expires<=?",(now,))
-                con.execute("INSERT INTO jobs(digest,expires) VALUES(?,?)",(digest(token),now+TOKEN_TTL))
-            template=Path(__file__).with_name("fiscal_bridge.ps1").read_text(encoding="utf-8")
-            script=template.replace("__CENTRAL_TOKEN__",token)
-            buf=io.BytesIO()
-            with zipfile.ZipFile(buf,"w",zipfile.ZIP_DEFLATED) as z:
-                z.writestr("Sincronizar.ps1",script.encode("utf-8-sig"))
-                z.writestr("Sincronizar.cmd",'@echo off\r\npowershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File "%~dp0Sincronizar.ps1"\r\npause\r\n')
-            handler.respond(200,buf.getvalue(),"application/zip");return True
+            handler.respond(410,{"erro":"Atualize a página. A sincronização agora utiliza a ponte Windows instalada."})
+            return True
         if handler.command!="GET": raise ValueError("Método inválido.")
         args=parse_qs(parsed_url.query)
         with connection() as con:
