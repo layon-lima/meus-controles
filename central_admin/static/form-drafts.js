@@ -33,9 +33,41 @@
     return !!(window.NHFeedback?.isWriting?.()||
       d?.root.querySelector("#rx-submit:disabled,#save:disabled,[data-nh-draft-save]:disabled"));
   }
+  // Um popup do próprio formulário pode estar fora do painel (ex.: lista XML),
+  // ou ligado por aria-controls/aria-owns, inclusive quando renderizado em portal.
+  function ownsTarget(d,target){
+    if(!target||!d)return false;
+    if(d.panel.contains(target))return true;
+    if(target!==d.root&&d.root.contains(target))return true;
+    for(const anchor of d.panel.querySelectorAll("[aria-controls],[aria-owns]")){
+      const ids=((anchor.getAttribute("aria-controls")||"")+" "+(anchor.getAttribute("aria-owns")||"")).trim().split(/\s+/);
+      for(const id of ids){
+        if(!id)continue;
+        const popup=document.getElementById(id);
+        if(popup&&popup!==d.root&&!popup.hidden&&popup.contains(target))return true;
+      }
+    }
+    return false;
+  }
+  function resetOutside(d){
+    if(!d)return;
+    d.outsideClicks=0;
+    d.root.classList.remove("nh-draft-unfocused");
+    if(d.focusTabAdded){d.root.removeAttribute("tabindex");d.focusTabAdded=false}
+  }
+  function outsideStep(count){return Math.min(3,count+1)}
+  function releaseFocus(d){
+    const active=document.activeElement;
+    if(ownsTarget(d,active))d.lastFocus=active;
+    d.root.classList.add("nh-draft-unfocused");
+    if(!d.root.hasAttribute("tabindex")){d.root.setAttribute("tabindex","-1");d.focusTabAdded=true}
+    d.root.focus({preventScroll:true});
+    // O formulário fica visível; a página de trás continua protegida.
+  }
   function clear(){
     dock?.remove();dock=null;
     if(draft){
+      resetOutside(draft);
       draft.root.classList.remove("nh-draft-minimized");
       draft.root.removeAttribute("inert");
     }
@@ -45,7 +77,7 @@
     const found=find();
     if(draft&&(!found||found.root!==draft.root||found.panel!==draft.panel))clear();
     if(!found||!found.panel)return null;
-    if(!draft)draft={...found,minimized:false,href:location.href,history:window.history.state,controlValue:$("#rx-control")?.value};
+    if(!draft)draft={...found,minimized:false,outsideClicks:0,lastFocus:null,href:location.href,history:window.history.state,controlValue:$("#rx-control")?.value};
     draft.head=found.head;
     return draft;
   }
@@ -69,7 +101,8 @@
     const d=current();
     if(!d||d.minimized)return false;
     if(busy(d)){info("Aguarde a operação em andamento.");return false;}
-    d.focus=d.root.contains(document.activeElement)?document.activeElement:null;
+    d.focus=ownsTarget(d,document.activeElement)?document.activeElement:d.lastFocus;
+    resetOutside(d);
     d.minimized=true;d.root.classList.add("nh-draft-minimized");d.root.setAttribute("inert","");
     renderDock(d);
     return true;
@@ -77,6 +110,7 @@
   function restore(){
     const d=current();
     if(!d||!d.minimized)return false;
+    resetOutside(d);
     d.minimized=false;d.root.classList.remove("nh-draft-minimized");d.root.removeAttribute("inert");
     dock?.remove();dock=null;
     const focus=d.focus?.isConnected?d.focus:d.panel.querySelector("input:not([type=hidden]),select,textarea,button");
@@ -109,11 +143,25 @@
     return true;
   }
   window.NHDrafts={minimize,restore,discard,blockNavigation,isDiscarding:()=>discarding,hasDraft:()=>!!current()};
+  // Evitar que o primeiro clique na máscara roube o foco do campo.
+  window.addEventListener("pointerdown",e=>{
+    if(discarding||isDecision(e.target)||e.button!==0)return;
+    const d=current();
+    if(d&&!d.minimized&&!ownsTarget(d,e.target))e.preventDefault();
+  },true);
+  window.addEventListener("focusin",e=>{
+    if(discarding||isDecision(e.target))return;
+    const d=current();
+    if(d&&!d.minimized&&ownsTarget(d,e.target)&&e.target!==d.root){
+      d.lastFocus=e.target;resetOutside(d);
+    }
+  },true);
   window.addEventListener("click",e=>{
     if(discarding||isDecision(e.target))return;
     const d=current();if(!d)return;
-    if(d.panel.contains(e.target)){
-      if(e.target.closest(d.close)){
+    if(!d.minimized&&ownsTarget(d,e.target)){
+      resetOutside(d);
+      if(d.panel.contains(e.target)&&e.target.closest(d.close)){
         stop(e);minimize();
       }
       return;
@@ -123,7 +171,11 @@
     if(!d.minimized||e.target.closest?.("a,button,input,select,textarea,[onclick],[role=button],[role=link]")){
       stop(e);
       if(d.minimized)info("Reabra ou descarte o formulário minimizado antes de iniciar outra operação.");
-      else minimize();
+      else if(!busy(d)&&e.detail>0){
+        d.outsideClicks=outsideStep(d.outsideClicks);
+        if(d.outsideClicks===2)releaseFocus(d);
+        else if(d.outsideClicks===3)minimize();
+      }else if(busy(d))info("Aguarde a operação em andamento.");
     }
   },true);
   window.addEventListener("keydown",e=>{
@@ -133,7 +185,7 @@
       // Primeiro deixa o seletor de pedidos fechar suas próprias sugestões.
       if(e.target.getAttribute?.("aria-expanded")==="true"&&e.target.getAttribute?.("role")==="combobox")return;
       stop(e);d.minimized?restore():minimize();
-    }else if((e.key==="Enter"||e.key===" ")&&!d.panel.contains(e.target)&&!safeBackground(e.target)&&
+    }else if((e.key==="Enter"||e.key===" ")&&!ownsTarget(d,e.target)&&!safeBackground(e.target)&&
       e.target.closest?.("a,button,[onclick],[role=button],[role=link]")){
       stop(e);
     }
@@ -146,7 +198,7 @@
   },true);
   window.addEventListener("drop",e=>{
     const d=current();
-    if(d&&!d.panel.contains(e.target)&&e.dataTransfer?.files?.length){
+    if(d&&!ownsTarget(d,e.target)&&e.dataTransfer?.files?.length){
       stop(e);info("Há um formulário não salvo. Finalize ou descarte antes de importar outro arquivo.");
     }
   },true);
