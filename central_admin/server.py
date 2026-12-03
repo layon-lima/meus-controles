@@ -17,6 +17,7 @@ from .operations_gateway import proxy
 from .vales_holerites import handle as handle_vales_holerites
 from .funcionarios import handle as handle_funcionarios
 from .recebimentos_export import export_summary
+from .fiscal_archive import handle as handle_fiscal
 
 STATIC = Path(__file__).with_name("static")
 ASSETS = {
@@ -165,6 +166,8 @@ class Handler(BaseHTTPRequestHandler):
                               "connect-src 'self'; img-src 'self' data: blob:; base-uri 'none'; "
                               "form-action 'none'; frame-ancestors 'none'"))
             return
+        if handle_fiscal(self):
+            return
         if handle_funcionarios(self):
             return
         if handle_vales_holerites(self):
@@ -195,6 +198,8 @@ class Handler(BaseHTTPRequestHandler):
             return export_summary(self)
         if self.command == "POST" and urlsplit(self.path).path == "/api/pair":
             return self.pair()
+        if handle_fiscal(self):
+            return
         if handle_funcionarios(self):
             return
         if handle_vales_holerites(self):
