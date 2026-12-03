@@ -408,6 +408,9 @@ assert len(re.findall(r"^param\(",s,re.M)) == 1
 assert "if ($Token -notmatch '^[A-Za-z0-9_-]{43}$') {throw" in s
 assert s.count("Invoke-WebRequest -Uri $sefaz") == 1
 assert "Read-Host" not in s
+assert "$batch -lt 100" not in s
+assert "while ($true)" in s
+assert "$result.complete -eq $true" in s
 PY
 
 grep -Fq 'def request_run(con):' "$APP/fiscal_archive.py" || fail "Fila fiscal manual ausente."
@@ -617,7 +620,7 @@ grep -Fq 'rx-compact-header' "$TMP/rx-page" || fail "Cabecalho antigo de Recebim
 for asset in recebimentos.js recebimentos.css recebimentos_imports.js; do
   VERSION=20261125unit4
   if [[ "$asset" == recebimentos.css ]]; then VERSION=20261203fiscal4; fi
-  if [[ "$asset" == recebimentos.js ]]; then VERSION=20261203fiscal5; fi
+  if [[ "$asset" == recebimentos.js ]]; then VERSION=20261203fiscal6; fi
   grep -Fq "/central/$asset?v=$VERSION" "$TMP/rx-page" \
     || fail "Recebimentos usa recurso antigo: $asset."
   curl -fsS --max-time 15 -H 'Cache-Control: no-cache' \
