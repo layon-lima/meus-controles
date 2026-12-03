@@ -90,7 +90,7 @@
     const reuse=modal?.dataset.rxChooser==="1"?modal:null;
     if(!reuse)closeDialog();
     const host=$("#rx-dialog-layer");
-    const markup='<div class="rx-dialog-mask" id="rx-mask"><section class="rx-dialog'+(variant==="summary"?" rx-dialog-summary":variant==="fiscal"?" rx-dialog-fiscal":variant==="chooser"?" rx-dialog-chooser":"")+'" role="dialog" '+
+    const markup='<div class="rx-dialog-mask" id="rx-mask"><section class="rx-dialog'+(variant==="summary"?" rx-dialog-summary":variant==="fiscal"?" rx-dialog-fiscal":variant==="chooser"?" rx-dialog-chooser":variant==="invoice"?" rx-dialog-invoice":"")+'" role="dialog" '+
       'aria-modal="true" aria-labelledby="rx-dialog-title">'+
       '<header class="rx-dialog-head"><div><h2 id="rx-dialog-title">'+esc(title)+'</h2>'+
       (subtitle?'<p>'+esc(subtitle)+'</p>':"")+'</div>'+
@@ -576,74 +576,148 @@
     const openItems=items().filter(p=>!p.closed&&Number(p.remaining_qty)>0);
     if(!openItems.length){toast("Cadastre pedidos com saldo disponível antes de registrar a NF-e.",true);return}
     const rows=[];
-    let nextLineId=0;
-    const first=openItems[0];
-    const opts=openItems.map(p=>[p.id,p.order_number+" · "+p.supplier+" · "+p.product+" ("+p.unit+")"]);
-    const common='<div class="rx-form-grid">'+
-      field("Data de recebimento","date",today(),'type="date" required')+
-      field("Número da NF-e","invoice_number","",'required maxlength="100"')+
-      field("Chave da NF-e (44 dígitos)","access_key","",'required pattern="[0-9]{44}" maxlength="44" inputmode="numeric"',true)+
-      field("Fornecedor emitente","fornecedor",first.supplier||"",'required maxlength="160"')+
-      field("CNPJ/CPF emitente","documento_fornecedor","",'required maxlength="18"')+
-      field("Série","serie","",'maxlength="20"')+
-      field("Data de emissão","data_emissao",today(),'type="date" required')+
-      field("Observação","notes","",'maxlength="1200"',true)+
-      '</div>'+
-      '<div class="rx-file-control">'+
-      '<label class="rx-field"><span>Importar DANFE PDF para preencher os dados desta nota (opcional)</span>'+
-      '<input id="rx-nfe-pdf" type="file" accept=".pdf,application/pdf"></label>'+
-      '<p class="rx-help">Os campos identificados serão preenchidos para conferência antes de salvar. Nenhuma NF-e é lançada automaticamente.</p>'+
-      '</div><hr><h3>Produtos da mesma nota</h3>'+
+    const byId=new Map(openItems.map(p=>[String(p.id),p]));
+    const labelFor=p=>String(p.product||"")+" · "+String(p.supplier||"")+" · "+String(p.order_number||"")+" ("+String(p.unit||"")+")";
+    const candidates=openItems.slice().sort((a,b)=>labelFor(a).localeCompare(labelFor(b),"pt-BR",{numeric:true,sensitivity:"base"}));
+    let nextLineId=0,origemArquivo="manual";
+    const common='<section class="rx-invoice-section">'+
+      '<div class="rx-invoice-section-head"><h3>Itens da nota</h3><small id="rx-invoice-count"></small></div>'+
       '<div id="rx-invoice-lines"></div>'+
-      '<button type="button" id="rx-add-line" class="rx-button">+ Adicionar produto</button>';
-    let origemArquivo="manual";
-    const ctx=dialog("Lançar NF-e manual","É possível incluir vários produtos da mesma nota numa única confirmação.",
-      common,async f=>{
-        const payload={
-          date:f.get("date"),invoice_number:f.get("invoice_number"),
-          access_key:f.get("access_key"),fornecedor:f.get("fornecedor"),
-          documento_fornecedor:f.get("documento_fornecedor"),serie:f.get("serie"),
-          data_emissao:f.get("data_emissao"),origem_arquivo:origemArquivo,notes:f.get("notes"),
-          items:rows.map(i=>({
-            item_id:Number(f.get("item_id_"+i)),
-            quantity:dec(f.get("quantity_"+i)),
+      '<div class="rx-invoice-totalbar"><button type="button" id="rx-add-line" class="rx-button">+ Adicionar item</button>'+
+      '<div class="rx-invoice-total"><small>Total dos itens</small><strong id="rx-invoice-total">R$ 0,00</strong></div></div></section>'+
+      '<section class="rx-invoice-section"><div class="rx-invoice-section-head"><h3>Dados da nota</h3></div>'+
+      '<div class="rx-invoice-meta">'+
+      field("Fornecedor emitente","fornecedor","",'required maxlength="160"')+
+      field("Número da NF-e","invoice_number","",'required maxlength="100"')+
+      field("Série","serie","",'maxlength="20"')+
+      field("CNPJ/CPF emitente","documento_fornecedor","",'required maxlength="18"')+
+      field("Data de emissão","data_emissao",today(),'type="date" required')+
+      field("Data de recebimento","date",today(),'type="date" required')+
+      field("Chave da NF-e (44 dígitos)","access_key","",'required pattern="[0-9]{44}" maxlength="44" inputmode="numeric"',true)+
+      field("Observação","notes","",'maxlength="1200"',true)+
+      '</div><details class="rx-invoice-pdf"><summary>Preencher dados a partir de um DANFE PDF (opcional)</summary>'+
+      '<label class="rx-field"><span>Importar DANFE</span><input id="rx-nfe-pdf" type="file" accept=".pdf,application/pdf"></label></details></section>';
+    const ctx=dialog("Lançar NF-e manual","",common,async f=>{
+      const payload={
+        date:f.get("date"),invoice_number:f.get("invoice_number"),
+        access_key:f.get("access_key"),fornecedor:f.get("fornecedor"),
+        documento_fornecedor:f.get("documento_fornecedor"),serie:f.get("serie"),
+        data_emissao:f.get("data_emissao"),origem_arquivo:origemArquivo,notes:f.get("notes"),
+        items:rows.map(i=>{
+          const id=String(f.get("item_id_"+i)||"");
+          if(!byId.has(id))throw new Error("Selecione um produto válido em cada item.");
+          return {
+            item_id:Number(id),quantity:dec(f.get("quantity_"+i)),
             valor_unitario:String(f.get("valor_unitario_"+i)||"").trim().replace(",","."),
             codigo_produto:f.get("codigo_produto_"+i)||"",
             cfop:f.get("cfop_"+i)||"",ncm:f.get("ncm_"+i)||"",
             lote:f.get("lote_"+i)||"",validade:f.get("validade_"+i)||""
-          }))
-        };
-        await api(route("/invoice"),"POST",payload);
-        await refresh();toast("NF-e registrada com "+rows.length+" produto(s).");
-      },"Confirmar NF-e");
+          };
+        })
+      };
+      await api(route("/invoice"),"POST",payload);
+      await refresh();toast("NF-e registrada com "+rows.length+" produto(s).");
+    },"Confirmar NF-e","invoice");
     const place=ctx.mask.querySelector("#rx-invoice-lines");
-    const lineHtml=i=>'<div class="rx-preview-item" data-line="'+i+'">'+
-      '<div class="rx-overlay-actions"><strong>Produto da NF-e</strong>'+
-      '<button type="button" class="rx-button rx-button-small rx-button-danger" data-remove-line="'+i+'">Remover</button></div>'+
-      '<div class="rx-form-grid">'+
-      select("Produto/pedido","item_id_"+i,opts,first.id,true)+
-      field("Quantidade","quantity_"+i,"",'required inputmode="decimal"')+
-      field("Custo unitário","valor_unitario_"+i,"",'inputmode="decimal"')+
+    const numeric=raw=>{
+      const v=String(raw??"").trim().replace(",",".");
+      return /^\d+(?:\.\d+)?$/.test(v)&&Number.isFinite(Number(v))?Number(v):null;
+    };
+    function updateTotals(){
+      let cents=0,missing=0;
+      for(const row of place.querySelectorAll("[data-line]")){
+        const i=row.dataset.line,q=numeric(ctx.form.elements.namedItem("quantity_"+i).value),
+          v=numeric(ctx.form.elements.namedItem("valor_unitario_"+i).value);
+        const valid=q!==null&&q>0&&v!==null;
+        const lineCents=valid?Math.round((q*v+Number.EPSILON)*100):0;
+        row.querySelector("[data-line-total]").textContent=valid?money(lineCents/100):"—";
+        cents+=lineCents;if(!valid)missing++;
+      }
+      ctx.mask.querySelector("#rx-invoice-total").textContent=money(cents/100)+(missing?" · parcial":"");
+      ctx.mask.querySelector("#rx-invoice-count").textContent=rows.length+" item(ns)";
+    }
+    const lineHtml=i=>'<article class="rx-invoice-line" data-line="'+i+'">'+
+      '<div class="rx-invoice-line-grid">'+
+      '<div class="rx-field rx-invoice-product"><label for="rx-invoice-search-'+i+'">Produto / pedido</label>'+
+      '<input id="rx-invoice-search-'+i+'" data-product-search type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="rx-invoice-options-'+i+'" placeholder="Digite produto, fornecedor ou pedido" required>'+
+      '<input type="hidden" name="item_id_'+i+'" value="">'+
+      '<div id="rx-invoice-options-'+i+'" class="rx-invoice-options" role="listbox" hidden></div></div>'+
+      field("Quantidade","quantity_"+i,"",'required inputmode="decimal" pattern="[0-9]+([.,][0-9]{1,3})?"')+
+      field("Valor unitário (R$)","valor_unitario_"+i,"",'inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?"')+
+      '<div class="rx-field rx-invoice-subtotal"><span>Subtotal</span><output data-line-total>—</output></div>'+
+      '<button type="button" class="rx-button rx-button-small rx-invoice-remove" data-remove-line="'+i+'" aria-label="Remover item" title="Remover item">×</button></div>'+
+      '<small class="rx-invoice-balance" data-balance></small>'+
+      '<details class="rx-invoice-details"><summary>Detalhes fiscais do item</summary><div class="rx-invoice-details-grid">'+
       field("Código produto","codigo_produto_"+i,"",'maxlength="100"')+
       field("CFOP","cfop_"+i,"",'maxlength="10"')+
       field("NCM","ncm_"+i,"",'maxlength="12"')+
       field("Lote","lote_"+i,"",'maxlength="100"')+
       field("Validade","validade_"+i,"",'type="date"')+
-      '</div></div>';
+      '</div></details></article>';
+    function setupProduct(row,i){
+      const search=row.querySelector("[data-product-search]"),list=row.querySelector(".rx-invoice-options"),
+        hidden=ctx.form.elements.namedItem("item_id_"+i),balance=row.querySelector("[data-balance]");
+      let matches=[],highlight=-1;
+      const hide=()=>{list.hidden=true;search.setAttribute("aria-expanded","false");search.removeAttribute("aria-activedescendant")};
+      function choose(p){
+        hidden.value=String(p.id);search.value=labelFor(p);search.setCustomValidity("");
+        balance.textContent="Saldo disponível: "+qty(p.remaining_qty)+" "+String(p.unit||"");
+        const supplier=ctx.form.elements.namedItem("fornecedor");
+        if(!supplier.value.trim())supplier.value=p.supplier||"";
+        hide();ctx.form.elements.namedItem("quantity_"+i).focus();
+      }
+      function paint(){
+        const terms=normal(search.value).split(/\s+/).filter(Boolean);
+        matches=candidates.filter(p=>terms.every(t=>normal(labelFor(p)).includes(t))).slice(0,60);
+        highlight=-1;
+        list.innerHTML=matches.length?matches.map((p,j)=>
+          '<button type="button" role="option" aria-selected="false" id="rx-invoice-option-'+i+'-'+j+'" data-option="'+j+'" class="rx-invoice-option">'+
+          '<strong>'+esc(p.product)+'</strong><small>'+esc(p.supplier)+' · '+esc(p.order_number)+' · Saldo '+qty(p.remaining_qty)+' '+esc(p.unit)+'</small></button>').join(""):
+          '<div class="rx-invoice-no-match">Nenhum pedido com saldo encontrado.</div>';
+        list.hidden=false;search.setAttribute("aria-expanded","true");
+      }
+      function mark(j){
+        if(!matches.length)return;
+        highlight=(j+matches.length)%matches.length;
+        list.querySelectorAll("[data-option]").forEach((b,k)=>{b.classList.toggle("is-highlighted",k===highlight);b.setAttribute("aria-selected",String(k===highlight))});
+        const active=list.querySelector('[data-option="'+highlight+'"]');
+        if(active){search.setAttribute("aria-activedescendant",active.id);active.scrollIntoView({block:"nearest"})}
+      }
+      search.setCustomValidity("Selecione um produto da lista.");
+      search.addEventListener("focus",()=>{if(!hidden.value)paint()});
+      search.addEventListener("input",()=>{hidden.value="";balance.textContent="";search.setCustomValidity("Selecione um produto da lista.");paint()});
+      search.addEventListener("keydown",e=>{
+        if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();if(list.hidden)paint();mark(highlight<0?(e.key==="ArrowDown"?0:matches.length-1):highlight+(e.key==="ArrowDown"?1:-1))}
+        else if(e.key==="Enter"&&!list.hidden){e.preventDefault();if(highlight>=0&&matches[highlight])choose(matches[highlight]);else if(matches.length===1)choose(matches[0])}
+        else if(e.key==="Escape"&&!list.hidden){e.preventDefault();e.stopPropagation();hide()}
+      });
+      list.addEventListener("pointerdown",e=>{if(e.target.closest("[data-option]"))e.preventDefault()});
+      list.addEventListener("click",e=>{const b=e.target.closest("[data-option]");if(b&&matches[Number(b.dataset.option)])choose(matches[Number(b.dataset.option)])});
+      row.querySelector(".rx-invoice-product").addEventListener("focusout",()=>{setTimeout(()=>{if(!row.querySelector(".rx-invoice-product").contains(document.activeElement))hide()},0)});
+      row.addEventListener("rx-hide-options",hide);
+    }
     ctx.mask.querySelector("#rx-add-line").addEventListener("click",()=>{
-      if(rows.length>=150){toast("Limite de 150 produtos por NF-e.",true);return}
+      if(rows.length>=150){toast("Limite de 150 produtos por NF-e do formulário atual.",true);return}
       const i=nextLineId++;rows.push(i);
       place.insertAdjacentHTML("beforeend",lineHtml(i));
+      const row=place.lastElementChild;setupProduct(row,i);updateTotals();
+      row.querySelector("[data-product-search]").focus();
     });
-    place.addEventListener("click",event=>{
-      const remove=event.target.closest("[data-remove-line]");
+    place.addEventListener("input",e=>{
+      if(e.target.name?.startsWith("quantity_")||e.target.name?.startsWith("valor_unitario_"))updateTotals();
+    });
+    place.addEventListener("click",e=>{
+      const remove=e.target.closest("[data-remove-line]");
       if(!remove)return;
       if(rows.length===1)return toast("A NF-e precisa ter pelo menos um produto.",true);
-      const id=Number(remove.dataset.removeLine);
-      const position=rows.indexOf(id);
+      const i=Number(remove.dataset.removeLine),position=rows.indexOf(i);
       if(position<0)return;
-      rows.splice(position,1);
-      remove.closest("[data-line]")?.remove();
+      rows.splice(position,1);remove.closest("[data-line]")?.remove();updateTotals();
+    });
+    ctx.mask.addEventListener("click",e=>{
+      for(const row of place.querySelectorAll("[data-line]")){
+        if(!row.querySelector(".rx-invoice-product").contains(e.target))row.dispatchEvent(new Event("rx-hide-options"));
+      }
     });
     ctx.mask.querySelector("#rx-add-line").click();
     ctx.mask.querySelector("#rx-nfe-pdf").addEventListener("change",async e=>{
@@ -670,6 +744,7 @@
             if(input&&!input.value&&match[0][col])input.value=String(match[0][col]);
           }
         });
+        updateTotals();
         origemArquivo="pdf";
         toast("DANFE lido. Revise os dados da nota e dos produtos antes de confirmar.");
         if(report.warnings?.length)toast(report.warnings.join(" | "),true);
