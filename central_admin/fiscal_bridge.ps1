@@ -25,7 +25,7 @@ function Central($action, $payload) {
     } catch {
         if ($_.ErrorDetails.Message) {
             try { $problem = $_.ErrorDetails.Message | ConvertFrom-Json } catch { $problem = $null }
-            if ($problem.erro) { throw $problem.erro }
+            if ($problem.erro) { throw ('Central ['+$action+']: '+$problem.erro) }
         }
         throw
     }
@@ -46,7 +46,9 @@ try {
     $profileFile=Join-Path $folder 'titulares.json'
     $ufCodes=@{RO='11';AC='12';AM='13';RR='14';PA='15';AP='16';TO='17';MA='21';PI='22';CE='23';RN='24';PB='25';PE='26';AL='27';SE='28';BA='29';MG='31';ES='32';RJ='33';SP='35';PR='41';SC='42';RS='43';MS='50';MT='51';GO='52';DF='53'}
     if (Test-Path -LiteralPath $profileFile) {
-        $profiles=@(Get-Content -LiteralPath $profileFile -Raw -Encoding UTF8 | ConvertFrom-Json)
+        # PowerShell 5.1 devolve o array JSON como um único objeto no pipeline.
+        # Atribuição direta e reconstrução explícita evitam arrays aninhados.
+        $profiles=Get-Content -LiteralPath $profileFile -Raw -Encoding UTF8 | ConvertFrom-Json
     } else {
         $roots=@((Join-Path $env:APPDATA 'FSist'),(Join-Path $env:LOCALAPPDATA 'FSist_Sistemas_Online'))
         $configs=@(Get-ChildItem -LiteralPath $roots -Recurse -Force -File -Filter 'user.config' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
@@ -93,6 +95,27 @@ try {
         ConvertTo-Json -InputObject @($profiles) -Depth 5 | Set-Content -LiteralPath $tmpProfile -Encoding UTF8
         Move-Item -LiteralPath $tmpProfile -Destination $profileFile -Force
     }
+    # Reconstruir a lista de objetos simples, mesmo quando veio do cache PSCustomObject.
+    # Não converter CPF em número (zeros à esquerda são essenciais).
+    $cleanProfiles=New-Object 'System.Collections.Generic.List[object]'
+    $seenOwners=@{}
+    foreach ($entry in $profiles) {
+        $id=([string]$entry.owner).Trim().ToUpperInvariant() -replace '[./\-\s]',''
+        $name=([string]$entry.name).Trim()
+        $serial=([string]$entry.serial).Trim().ToUpperInvariant() -replace '\s',''
+        $initial=([string]$entry.initial).Trim()
+        $uf=([string]$entry.uf).Trim()
+        if ($id -notmatch '^(?:[0-9]{11}|[0-9A-Z]{12}[0-9]{2})$') {
+            throw ("Cadastro local: CPF/CNPJ inválido no titular "+$name+". Nenhuma consulta iniciada.")
+        }
+        if ($seenOwners.ContainsKey($id)) {throw ("Cadastro local duplicado: "+$name)}
+        if ($serial -notmatch '^[0-9A-F]{1,128}$' -or $initial -notmatch '^\d{1,15}$' -or [decimal]$initial -le 0 -or $uf -notmatch '^\d{2}$') {
+            throw ("Cadastro local incompleto: "+$name+". Nenhuma consulta iniciada.")
+        }
+        $seenOwners[$id]=$true
+        $cleanProfiles.Add(@{owner=$id;name=$name;serial=$serial;initial=$initial.PadLeft(15,'0');uf=$uf})
+    }
+    $profiles=$cleanProfiles.ToArray()
     if (!$profiles.Count) {throw 'Nenhum titular configurado.'}
     $total=$profiles.Count
     Report-Fiscal 'running' ("$total titular(es) recuperado(s). Verificando certificados…")
@@ -113,14 +136,25 @@ try {
     }
     # A autorização explícita foi dada na página antes de criar o pedido.
     Report-Fiscal 'running' 'Cadastrando titulares e preservando NSUs existentes…'
-    $enrolled=Central 'enroll' @{profiles=@($profiles)}
+    # Validar o JSON exatamente no formato enviado à API antes de reservar qualquer NSU.
+    $payload=@{profiles=$profiles}
+    $wire=ConvertTo-Json -InputObject $payload -Depth 8 -Compress
+    $roundTrip=ConvertFrom-Json -InputObject $wire
+    if ($roundTrip.profiles.Count -ne $total) {throw 'Cadastro: quantidade de titulares divergente no JSON.'}
+    foreach ($entry in $roundTrip.profiles) {
+        if ($entry.owner -isnot [string] -or $entry.owner -notmatch '^(?:[0-9]{11}|[0-9A-Z]{12}[0-9]{2})$') {
+            throw 'Cadastro: CPF/CNPJ não foi serializado como texto. Nenhuma consulta iniciada.'
+        }
+    }
+    $enrolled=Central 'enroll' $payload
+    if ($enrolled.profiles.Count -ne $total) {throw 'Cadastro: resposta incompleta da Central. Nenhuma consulta iniciada.'}
     $grandTotal=0
     $finished=0
     foreach ($profile in $profiles) {
         $cert=Find-Certificate $profile
         if (!$cert) {Report-Fiscal 'running' ("Ignorado: "+$profile.name+" (certificado indisponível ou vencido)");continue}
         $owner=[string]$profile.owner
-        $auth=@($enrolled.profiles | Where-Object { $_.owner -eq $owner }) | Select-Object -First 1
+        $auth=$enrolled.profiles | Where-Object { $_.owner -eq $owner } | Select-Object -First 1
         if (!$auth.token) {throw 'Autorização individual não recebida.'}
         $headers=@{Authorization=("Bearer "+$auth.token)}
         $tag=if($owner.Length -eq 11){'CPF'}else{'CNPJ'}
