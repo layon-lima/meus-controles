@@ -26,7 +26,7 @@
   };
   const store = {
     boards:[],controls:[],controlId:null,data:null,pending:[],tab:"pedidos",
-    search:"",collapsed:new Set(),busy:false,revision:0
+    search:"",expanded:new Set(),searchCollapsed:new Set(),busy:false,revision:0
   };
   let modal=null;
   async function api(path,method="GET",body,kind="json") {
@@ -156,6 +156,13 @@
     $("#rx-metrics").innerHTML=entries.map(([name,value,kind,icon])=>
       '<article class="rx-metric rx-metric-'+kind+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icon+'</svg><span>'+name+'</span><strong>'+(value==null?"—":qty(value))+'</strong></article>').join("");
   }
+  function supplierExpanded(key){
+    return normal(store.search)?!store.searchCollapsed.has(key):store.expanded.has(key);
+  }
+  function toggleSupplier(key){
+    const set=normal(store.search)?store.searchCollapsed:store.expanded;
+    if(set.has(key))set.delete(key);else set.add(key);
+  }
   function renderOrders(){
     let rows=items().filter(p=>normal([p.order_number,p.supplier,p.product].join(" ")).includes(normal(store.search)));
     if(!rows.length)return blank("Nenhum produto encontrado","Cadastre ou importe pedidos para começar.");
@@ -171,7 +178,7 @@
       '<th scope="col" class="rx-number">Recebido</th><th scope="col" class="rx-number">Falta</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>';
     return [...groups.entries()].sort((a,b)=>a[1].name.localeCompare(b[1].name,"pt-BR"))
       .map(([key,group])=>{
-        const expanded=!store.collapsed.has(key);
+        const expanded=supplierExpanded(key);
         return '<article class="rx-group rx-supplier-card '+(expanded?"is-open":"")+'">'+
           '<button type="button" class="rx-group-head" data-group="'+esc(key)+'" aria-expanded="'+expanded+'">'+
           '<span class="rx-supplier-label"><strong>'+esc(group.name)+'</strong><small>'+group.rows.length+' produto(s)</small></span>'+
@@ -703,7 +710,7 @@
     const group=e.target.closest("[data-group]");
     if(group){
       const key=group.dataset.group;
-      if(store.collapsed.has(key))store.collapsed.delete(key);else store.collapsed.add(key);
+      toggleSupplier(key);
       render();return;
     }
     const tab=e.target.closest("[data-tab]");
@@ -717,6 +724,7 @@
     }
   });
   $("#rx-search").addEventListener("input",e=>{
+    if(normal(store.search)!==normal(e.target.value))store.searchCollapsed.clear();
     store.search=e.target.value;
     if(!store.data)return;
     const renderSoon=typeof requestAnimationFrame==="function"?requestAnimationFrame:fn=>fn();
@@ -724,6 +732,7 @@
     store.searchFrame=renderSoon(()=>{store.searchFrame=null;render()});
   });
   $("#rx-control").addEventListener("change",e=>{
+    store.expanded.clear();store.searchCollapsed.clear();
     store.controlId=Number(e.target.value);loadAll(store.controlId);
   });
   $("#rx-refresh").addEventListener("click",()=>loadAll(cid()));
