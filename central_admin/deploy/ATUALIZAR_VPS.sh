@@ -408,6 +408,8 @@ assert len(re.findall(r"^param\(",s,re.M)) == 1
 assert "if ($Token -notmatch '^[A-Za-z0-9_-]{43}$') {throw" in s
 assert s.count("Invoke-WebRequest -Uri $sefaz") == 1
 assert "Read-Host" not in s
+assert "$profiles=$cleanProfiles.ToArray()" in s
+assert "$roundTrip=ConvertFrom-Json -InputObject $wire" in s
 assert "$batch -lt 100" not in s
 assert "while ($true)" in s
 assert "$result.complete -eq $true" in s
