@@ -63,9 +63,25 @@
     el.classList.toggle("rx-loading",loading);
     el.hidden=!message;
   }
+  function closeActionMenus(restoreFocus=false){
+    document.querySelectorAll(".rx-action-toggle[aria-expanded='true']").forEach(button=>{
+      button.setAttribute("aria-expanded","false");
+      const panel=document.getElementById(button.dataset.rxMenu);
+      if(panel)panel.hidden=true;
+      if(restoreFocus&&!button.disabled)button.focus();
+    });
+  }
+  function toggleActionMenu(button){
+    const panel=document.getElementById(button.dataset.rxMenu);
+    if(!panel||button.disabled||store.busy||!store.data)return;
+    const opening=panel.hidden;
+    closeActionMenus();
+    if(opening){panel.hidden=false;button.setAttribute("aria-expanded","true")}
+  }
   function setBusy(value) {
     store.busy=!!value;
-    document.querySelectorAll("[data-action],#rx-refresh,#rx-control").forEach(
+    if(value)closeActionMenus();
+    document.querySelectorAll("[data-action],[data-rx-menu],#rx-refresh,#rx-control").forEach(
       button=>button.disabled=!!value
     );
   }
@@ -233,10 +249,10 @@
     renderControlSelect();
     $("#rx-content").hidden=!store.data;
     if(!store.data){
-      document.querySelectorAll(".rx-actions [data-action]").forEach(button=>button.disabled=true);
+      document.querySelectorAll(".rx-actions [data-action],.rx-actions [data-rx-menu]").forEach(button=>button.disabled=true);
       return;
     }
-    document.querySelectorAll(".rx-actions [data-action]").forEach(button=>button.disabled=false);
+    document.querySelectorAll(".rx-actions [data-action],.rx-actions [data-rx-menu]").forEach(button=>button.disabled=false);
     renderMetrics();
     document.querySelectorAll("[data-tab]").forEach(button=>{
       const selected=button.dataset.tab===store.tab;
@@ -266,7 +282,7 @@
         $("#rx-results").innerHTML=blank("Cadastre o primeiro recebimento","Crie o controle e comece a registrar pedidos.");
         $("#rx-content").hidden=false;
         $("#rx-metrics").replaceChildren();
-        document.querySelectorAll(".rx-actions [data-action]").forEach(button=>button.disabled=true);
+        document.querySelectorAll(".rx-actions [data-action],.rx-actions [data-rx-menu]").forEach(button=>button.disabled=true);
         $("#rx-results").innerHTML='<div class="rx-blank"><strong>Primeiro acesso</strong>'+
           '<p>Crie um controle de Recebimentos para começar.</p>'+
           '<button type="button" data-action="create-control" class="rx-button rx-button-primary">Criar Recebimentos</button></div>';
@@ -841,6 +857,9 @@
   });
   document.addEventListener("dragend",hideDrop);
   document.addEventListener("click",e=>{
+    const menuToggle=e.target.closest("[data-rx-menu]");
+    if(menuToggle){toggleActionMenu(menuToggle);return}
+    if(!e.target.closest(".rx-action-menu")||e.target.closest("[data-action]"))closeActionMenus();
     const group=e.target.closest("[data-group]");
     if(group){
       const key=group.dataset.group;
@@ -851,6 +870,7 @@
     if(tab){store.tab=tab.dataset.tab;render();return}
     const action=e.target.closest("[data-action]");
     if(action){
+      if(action.disabled||store.busy)return;
       try{
         const task=handleAction(action);
         if(task && typeof task.catch==="function")task.catch(e=>toast(e.message,true));
@@ -871,7 +891,9 @@
   });
   $("#rx-refresh").addEventListener("click",()=>loadAll(cid()));
   document.addEventListener("keydown",e=>{
-    if(e.key==="Escape"&&modal)closeDialog();
+    if(e.key==="Escape"){
+      if(modal)closeDialog();else closeActionMenus(true);
+    }
   });
   loadAll();
 })();
