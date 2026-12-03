@@ -842,3 +842,75 @@ body.nh-scope-recebimentos .rx-xml-lines .rx-xml-status-note{font-size:10px}
   body.nh-scope-recebimentos .rx-xml-lines .rx-xml-focus{grid-column:1/-1}
   body.nh-scope-recebimentos .rx-xml-lines .rx-xml-focus{flex-direction:row;flex-wrap:wrap;gap:4px 10px;padding:0}
 }
+
+
+/* Conferência profissional: grade estável e seletor independente da altura das linhas. */
+body.nh-scope-recebimentos #rx-dialog-layer .rx-dialog:has(.rx-xml-lines){
+  width:min(1140px,100%);max-width:100%;
+}
+body.nh-scope-recebimentos #rx-dialog-layer .rx-dialog:has(.rx-xml-lines) .rx-dialog-head{padding:14px 18px;align-items:center}
+body.nh-scope-recebimentos #rx-dialog-layer .rx-dialog:has(.rx-xml-lines) .rx-dialog-body{padding:12px 16px;background:#f5f6f8}
+body.nh-scope-recebimentos .rx-xml-review{gap:10px}
+body.nh-scope-recebimentos .rx-xml-review .rx-xml-document{padding:9px 12px;background:white}
+body.nh-scope-recebimentos .rx-xml-document>strong{font-size:14px;color:#253344}
+body.nh-scope-recebimentos .rx-xml-lines-header,
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-item{
+  grid-template-columns:minmax(0,1.15fr) minmax(76px,.48fr) minmax(0,2fr) minmax(115px,.85fr);
+  column-gap:12px;align-items:center;padding:8px 12px;
+}
+body.nh-scope-recebimentos .rx-xml-lines-header{font-size:11px;background:#e9edf1;letter-spacing:.01em}
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-item{min-height:62px}
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-item-title,
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-note-quantity,
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-focus{padding-top:0}
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-item-title{gap:9px;align-items:center}
+body.nh-scope-recebimentos .rx-xml-line-number{min-width:20px;text-align:center;color:#687789}
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-item-title>strong{font-size:13px;font-weight:700}
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-note-quantity>strong{font-size:16px;font-weight:750}
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-picker input[type="search"]{
+  height:33px;min-height:33px;font-size:12px;font-weight:500;background:#fff;
+  padding:5px 9px;border:1px solid #cfd6de;border-radius:5px
+}
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-picker input[type="search"]:focus{
+  outline:0;box-shadow:0 0 0 2px #647c9926;border-color:#7c91a7
+}
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-picker input.is-linked{font-weight:700;border-color:#aabeb1}
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-link-grid{gap:4px}
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-link-heading .rx-xml-no-order{font-weight:500;color:#536477}
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-no-order input[type="checkbox"]{width:13px!important;height:13px!important}
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-focus{gap:2px}
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-focus-cell>span{font-size:10px}
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-focus-cell>strong{font-size:13px}
+body.nh-scope-recebimentos .rx-xml-lines .rx-xml-status-note{color:#687789;font-size:11px}
+body.nh-scope-recebimentos #rx-dialog-layer .rx-xml-floating-list{
+  position:fixed;z-index:10;box-sizing:border-box;flex:none;
+  background:#fff;border:1px solid #c9d2dc;border-radius:7px;margin:0;
+  max-height:268px;overflow:auto;overscroll-behavior:contain;
+  box-shadow:0 9px 26px #17243535;
+}
+body.nh-scope-recebimentos #rx-dialog-layer .rx-xml-floating-list[hidden]{display:none!important}
+body.nh-scope-recebimentos .rx-xml-pop-header{
+  position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;gap:8px;
+  background:#edf0f3;border-bottom:1px solid #dce1e7;padding:7px 10px;
+  color:#536477;font-size:10px;font-weight:700;
+}
+body.nh-scope-recebimentos .rx-xml-floating-list .rx-xml-option{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;
+  padding:8px 10px;min-height:47px;border-bottom:1px solid #e7ebef;
+}
+body.nh-scope-recebimentos .rx-xml-option-main,
+body.nh-scope-recebimentos .rx-xml-option-side{display:grid;gap:3px;min-width:0}
+body.nh-scope-recebimentos .rx-xml-option-main>strong{font-size:12px;font-weight:700;color:#253344}
+body.nh-scope-recebimentos .rx-xml-option-main>small{font-size:11px;color:#657285}
+body.nh-scope-recebimentos .rx-xml-option-side{text-align:right}
+body.nh-scope-recebimentos .rx-xml-option-side>b{font-size:14px;color:#253344;font-variant-numeric:tabular-nums;white-space:nowrap}
+body.nh-scope-recebimentos .rx-xml-option-side>small{font-size:10px;color:#657285}
+body.nh-scope-recebimentos .rx-xml-option-side>.is-insufficient{color:#a32b38}
+body.nh-scope-recebimentos .rx-xml-floating-list .rx-xml-option:disabled .rx-xml-option-side>b{color:#a32b38}
+body.nh-scope-recebimentos .rx-xml-floating-list .rx-xml-option:not(:disabled):is(:hover,.is-highlighted,[aria-selected="true"]){background:#eaf0f6}
+@media(max-width:700px){
+  body.nh-scope-recebimentos #rx-dialog-layer .rx-dialog:has(.rx-xml-lines) .rx-dialog-body{padding:8px}
+  body.nh-scope-recebimentos .rx-xml-lines .rx-xml-item{grid-template-columns:minmax(0,1fr) auto;gap:6px 9px;padding:8px 9px}
+  body.nh-scope-recebimentos .rx-xml-lines .rx-xml-focus{flex-direction:row;flex-wrap:wrap;gap:5px 10px}
+  body.nh-scope-recebimentos .rx-xml-lines .rx-xml-focus:has(>.rx-xml-status-note:only-child){display:none}
+}
