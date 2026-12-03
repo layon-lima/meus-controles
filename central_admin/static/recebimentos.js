@@ -293,7 +293,7 @@
       '<div class="rx-order-popup-actions">'+
       '<button type="button" class="rx-button" data-order-sort="asc">'+sortIcon("asc")+(col.date?"Mais antiga primeiro":col.numeric?"Menor para maior":"A → Z")+'</button>'+
       '<button type="button" class="rx-button" data-order-sort="desc">'+sortIcon("desc")+(col.date?"Mais recente primeiro":col.numeric?"Maior para menor":"Z → A")+'</button>'+
-      '<button type="button" class="rx-button" data-order-sort="none">Remover classificação</button></div>'+
+      '<button type="button" class="rx-button" data-order-sort="none">Remover classificação</button><button type="button" class="rx-button" data-column-reset>Restaurar colunas padrão</button></div>'+
       '<div class="rx-order-filter-values"><input type="search" class="rx-order-filter-search" placeholder="Pesquisar valores…" aria-label="Pesquisar valores do filtro">'+
       '<label class="rx-order-filter-choice"><input type="checkbox" data-order-all> <strong>Selecionar todos</strong></label>'+
       '<div class="rx-order-filter-list">'+values.map(([v,label],i)=>'<label class="rx-order-filter-choice" data-order-choice="'+i+'"><input type="checkbox" data-order-value="'+i+'"'+(chosen.has(v)?" checked":"")+'> <span>'+esc(orderValueLabel(label,col))+'</span></label>').join("")+'</div></div>'+
@@ -314,6 +314,9 @@
       view.sort=b.dataset.orderSort==="none"?null:{key:col.key,dir:b.dataset.orderSort};
       closeOrderPopup();render();
     }));
+    panel.querySelector("[data-column-reset]").addEventListener("click",()=>{
+      const kind=notes?"notes":"orders";saveColumnLayout(kind,{order:[],widths:{}});closeOrderPopup();render();
+    });
     panel.querySelector("[data-order-clear]").addEventListener("click",()=>{view.filters.delete(col.key);closeOrderPopup();render()});
     panel.querySelector("[data-order-apply]").addEventListener("click",()=>{
       const selected=new Set(checkboxes.filter(c=>c.checked).map(c=>values[Number(c.dataset.orderValue)][0]));
@@ -322,6 +325,168 @@
     });
     panel.querySelector(".rx-order-filter-search").focus({preventScroll:true});
   }
+  // Layout local, independente do estado fiscal e das marcações de conferência.
+  const columnLayoutKey="central.recebimentos.columns.v1";
+  const columnLayouts=(()=>{
+    try{const value=JSON.parse(localStorage.getItem(columnLayoutKey)||"{}");return value&&typeof value==="object"&&!Array.isArray(value)?value:{}}
+    catch{return {}}
+  })();
+  const layoutColumns=kind=>kind==="notes"?receiptColumns:orderColumns;
+  function columnLimits(key){
+    return {min:({invoice_number:120,received_date:100,supplier:120,product:120,order_number:100,gfarm_status:100,status:100,received_qty:105,ordered_qty:105,remaining_qty:85})[key]||90,max:1000};
+  }
+  function boundedColumnWidth(key,width){
+    const {min,max}=columnLimits(key);
+    return Math.max(min,Math.min(max,Math.round(Number(width)||min)));
+  }
+  function normalizeColumnLayout(kind,raw){
+    const defaults=layoutColumns(kind).map(c=>c.key),allowed=new Set(defaults);
+    const order=[...new Set((Array.isArray(raw?.order)?raw.order:[]).filter(k=>allowed.has(k)))];
+    defaults.forEach(k=>{if(!order.includes(k))order.push(k)});
+    const widths={};
+    if(raw?.widths&&typeof raw.widths==="object"){
+      for(const k of defaults)if(Number.isFinite(raw.widths[k])&&raw.widths[k]>0)widths[k]=boundedColumnWidth(k,raw.widths[k]);
+    }
+    return {order,widths};
+  }
+  function getColumnLayout(kind){return normalizeColumnLayout(kind,columnLayouts[kind])}
+  function saveColumnLayout(kind,layout){
+    columnLayouts[kind]=normalizeColumnLayout(kind,layout);
+    try{localStorage.setItem(columnLayoutKey,JSON.stringify(columnLayouts))}catch{}
+  }
+  function moveColumn(order,source,target,after){
+    if(source===target||!order.includes(source)||!order.includes(target))return order.slice();
+    const next=order.filter(k=>k!==source),at=next.indexOf(target);
+    next.splice(at+(after?1:0),0,source);return next;
+  }
+  const tableSelector=kind=>kind==="notes"?".rx-notes-table .rx-table":".rx-orders-table .rx-table";
+  const tableKind=table=>table.closest(".rx-notes-table")?"notes":"orders";
+  const tableHeaders=table=>Array.from(table.tHead?.rows[0]?.cells||[]);
+  function applyColumnWidths(table,layout){
+    const keys=layout.order,headers=tableHeaders(table),cols=Array.from(table.querySelectorAll("colgroup > col"));
+    const complete=keys.every(k=>Number.isFinite(layout.widths[k]));
+    if(!complete){table.style.removeProperty("width");table.style.removeProperty("min-width");cols.forEach(c=>c.style.removeProperty("width"));return}
+    let total=0;
+    headers.forEach((th,i)=>{
+      const key=th.dataset.rxColumn,width=key?boundedColumnWidth(key,layout.widths[key]):40;
+      if(cols[i])cols[i].style.width=width+"px";
+      total+=width;
+      const grip=th.querySelector(".rx-column-resize");
+      if(grip)grip.setAttribute("aria-valuenow",String(width));
+    });
+    // Largura exata: crescer uma coluna desloca as seguintes, sem esmagá-las.
+    table.style.width=total+"px";table.style.minWidth=total+"px";
+  }
+  function decorateColumnTable(table,kind){
+    const layout=getColumnLayout(kind),headers=tableHeaders(table),defs=layoutColumns(kind);
+    const offset=headers.length-defs.length;
+    if(offset!==0&&offset!==1)return;
+    const original=headers.slice(offset).map(th=>th.querySelector("[data-order-filter]")?.dataset.orderFilter);
+    if(original.length!==defs.length||new Set(original).size!==defs.length||!defs.every(c=>original.includes(c.key)))return;
+    const indices=layout.order.map(k=>original.indexOf(k)+offset);
+    const reorder=parent=>{
+      const children=Array.from(parent.children);
+      if(children.length!==headers.length)return;
+      indices.forEach(i=>parent.append(children[i]));
+    };
+    const colgroup=table.querySelector("colgroup");if(colgroup)reorder(colgroup);
+    reorder(table.tHead.rows[0]);
+    for(const body of table.tBodies)for(const row of body.rows)reorder(row);
+    table.classList.add("rx-custom-columns");
+    tableHeaders(table).forEach(th=>{
+      const filter=th.querySelector("[data-order-filter]");if(!filter)return;
+      const key=filter.dataset.orderFilter,label=defs.find(c=>c.key===key).label;
+      th.dataset.rxColumn=key;
+      const handle=document.createElement("button");handle.type="button";handle.className="rx-column-grab";
+      handle.setAttribute("aria-label","Mover coluna "+label+"; use Alt e setas");handle.title="Arraste para mover a coluna";
+      handle.innerHTML='<svg width="10" height="13" viewBox="0 0 12 16" fill="currentColor" aria-hidden="true"><circle cx="4" cy="4" r="1"/><circle cx="8" cy="4" r="1"/><circle cx="4" cy="8" r="1"/><circle cx="8" cy="8" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="8" cy="12" r="1"/></svg>';
+      const grip=document.createElement("span");grip.className="rx-column-resize";grip.tabIndex=0;
+      grip.setAttribute("role","separator");grip.setAttribute("aria-orientation","vertical");grip.setAttribute("aria-label","Largura da coluna "+label);grip.title="Arraste a borda para redimensionar; setas para ajustar";
+      const limits=columnLimits(key);grip.setAttribute("aria-valuemin",String(limits.min));grip.setAttribute("aria-valuemax",String(limits.max));
+      th.prepend(handle);th.append(grip);
+    });
+    applyColumnWidths(table,layout);
+    tableHeaders(table).forEach(th=>th.querySelector(".rx-column-resize")?.setAttribute("aria-valuenow",String(Math.round(th.getBoundingClientRect().width))));
+  }
+  function decorateReceiptTables(){
+    document.querySelectorAll("#rx-results .rx-notes-table .rx-table,#rx-results .rx-orders-table .rx-table").forEach(table=>decorateColumnTable(table,tableKind(table)));
+  }
+  function snapshotWidths(table){
+    const widths={};tableHeaders(table).forEach(th=>{const key=th.dataset.rxColumn;if(key)widths[key]=boundedColumnWidth(key,th.getBoundingClientRect().width)});return widths;
+  }
+  let columnGesture=null;
+  function clearColumnGesture(restore=false){
+    const g=columnGesture;if(!g)return;
+    columnGesture=null;
+    g.table.classList.remove("rx-column-dragging");
+    document.body.classList.remove("rx-columns-moving","rx-columns-resizing");
+    g.table.querySelectorAll(".rx-column-before,.rx-column-after").forEach(th=>th.classList.remove("rx-column-before","rx-column-after"));
+    if(g.handle.hasPointerCapture?.(g.pointerId))try{g.handle.releasePointerCapture(g.pointerId)}catch{}
+    if(restore&&g.mode==="resize"&&g.table.isConnected)applyColumnWidths(g.table,g.original);
+  }
+  document.addEventListener("pointerdown",e=>{
+    const handle=e.target.closest(".rx-column-grab,.rx-column-resize");
+    if(!handle||e.button!==0||modal||store.busy||columnGesture)return;
+    const th=handle.closest("th[data-rx-column]"),table=th?.closest("table");if(!table)return;
+    const kind=tableKind(table),key=th.dataset.rxColumn,original=getColumnLayout(kind);
+    e.preventDefault();e.stopPropagation();closeOrderPopup();
+    const mode=handle.matches(".rx-column-resize")?"resize":"move";
+    columnGesture={handle,table,kind,key,mode,pointerId:e.pointerId,start:e.clientX,original,active:false,target:null,after:false,widths:snapshotWidths(table),actualWidth:th.getBoundingClientRect().width};
+    try{handle.setPointerCapture(e.pointerId)}catch{}
+  });
+  document.addEventListener("pointermove",e=>{
+    const g=columnGesture;if(!g||g.pointerId!==e.pointerId)return;
+    if(!g.table.isConnected){clearColumnGesture();return}
+    const delta=e.clientX-g.start;
+    if(!g.active&&Math.abs(delta)<4)return;
+    g.active=true;e.preventDefault();
+    if(g.mode==="resize"){
+      document.body.classList.add("rx-columns-resizing");
+      g.widths[g.key]=boundedColumnWidth(g.key,g.actualWidth+delta);
+      applyColumnWidths(g.table,{order:g.original.order,widths:g.widths});
+    }else{
+      document.body.classList.add("rx-columns-moving");g.table.classList.add("rx-column-dragging");
+      const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest("th[data-rx-column]");
+      g.table.querySelectorAll(".rx-column-before,.rx-column-after").forEach(th=>th.classList.remove("rx-column-before","rx-column-after"));
+      g.target=null;
+      if(hit?.closest("table")===g.table&&hit.dataset.rxColumn!==g.key){
+        const rect=hit.getBoundingClientRect();g.target=hit.dataset.rxColumn;g.after=e.clientX>rect.left+rect.width/2;
+        hit.classList.add(g.after?"rx-column-after":"rx-column-before");
+      }
+    }
+  },{passive:false});
+  document.addEventListener("pointerup",e=>{
+    const g=columnGesture;if(!g||g.pointerId!==e.pointerId)return;
+    const valid=g.active&&g.table.isConnected;
+    if(valid&&g.mode==="resize")saveColumnLayout(g.kind,{order:g.original.order,widths:g.widths});
+    else if(valid&&g.target)saveColumnLayout(g.kind,{order:moveColumn(g.original.order,g.key,g.target,g.after),widths:g.original.widths});
+    clearColumnGesture();
+    if(valid&&g.mode==="resize"){
+      const layout=getColumnLayout(g.kind);
+      document.querySelectorAll(tableSelector(g.kind)).forEach(table=>applyColumnWidths(table,layout));
+    }else if(valid&&g.target){render();}
+  });
+  document.addEventListener("pointercancel",e=>{if(columnGesture?.pointerId===e.pointerId)clearColumnGesture(true)});
+  document.addEventListener("lostpointercapture",e=>{if(columnGesture?.pointerId===e.pointerId)clearColumnGesture(true)});
+  window.addEventListener("blur",()=>clearColumnGesture(true));
+  document.addEventListener("keydown",e=>{
+    if(e.key==="Escape"&&columnGesture){clearColumnGesture(true);e.preventDefault();return}
+    const grip=e.target.closest?.(".rx-column-grab,.rx-column-resize");
+    if(!grip||modal||store.busy||!["ArrowLeft","ArrowRight"].includes(e.key))return;
+    if(grip.matches(".rx-column-grab")&&!e.altKey)return;
+    const th=grip.closest("th[data-rx-column]"),table=th.closest("table"),kind=tableKind(table),key=th.dataset.rxColumn,layout=getColumnLayout(kind),dir=e.key==="ArrowLeft"?-1:1;
+    e.preventDefault();e.stopPropagation();
+    if(grip.matches(".rx-column-resize")){
+      const widths=snapshotWidths(table);widths[key]=boundedColumnWidth(key,widths[key]+dir*(e.shiftKey?30:10));
+      saveColumnLayout(kind,{order:layout.order,widths});
+      document.querySelectorAll(tableSelector(kind)).forEach(t=>applyColumnWidths(t,getColumnLayout(kind)));
+    }else{
+      const target=layout.order[layout.order.indexOf(key)+dir];if(!target)return;
+      saveColumnLayout(kind,{order:moveColumn(layout.order,key,target,dir>0),widths:layout.widths});
+      render();
+      Array.from(document.querySelectorAll(tableSelector(kind)+" th[data-rx-column]")).find(t=>t.dataset.rxColumn===key)?.querySelector(".rx-column-grab")?.focus({preventScroll:true});
+    }
+  });
   function renderOrders(){
     const rows=orderSource();
     if(!rows.length)return blank("Nenhum produto encontrado","Cadastre ou importe pedidos para começar.");
@@ -418,6 +583,7 @@
       '</tbody></table></div></div>';
   }
   function render(){
+    clearColumnGesture(true);
     closeOrderPopup();
     renderControlSelect();
     $("#rx-content").hidden=!store.data;
@@ -435,6 +601,7 @@
     });
     $("#rx-results").innerHTML=store.tab==="pedidos"?renderOrders():
       store.tab==="notas"?renderNotes():renderPending();
+    decorateReceiptTables();
     if(store.tab==="notas"&&store.checkingNotes)refreshNoteChecks();
   }
   async function loadAll(preferred){
