@@ -36,6 +36,9 @@ def connection():
         CREATE TABLE IF NOT EXISTS actors(
           owner TEXT PRIMARY KEY, nsu TEXT NOT NULL, last_status INTEGER,
           updated INTEGER NOT NULL DEFAULT 0, reported TEXT DEFAULT '');
+        CREATE TABLE IF NOT EXISTS fiscal_profiles(
+          owner TEXT PRIMARY KEY, name TEXT NOT NULL, serial TEXT NOT NULL,
+          uf TEXT NOT NULL, imported_nsu TEXT NOT NULL, imported_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS gates(
           scope TEXT PRIMARY KEY, owner TEXT NOT NULL, until_ts INTEGER NOT NULL,
           nonce TEXT NOT NULL DEFAULT '', requested TEXT NOT NULL DEFAULT '');
@@ -198,6 +201,45 @@ def job(con, handler):
     if j is None: raise PermissionError("Autorização expirada. Baixe uma nova ponte.")
     return d,j
 
+def enroll(con,handler,p):
+    # A ponte envia somente os campos mínimos; nunca o JSON completo do FSist.
+    d,j=job(con,handler)
+    if j["owner"]:
+        raise PermissionError("Use uma autorização nova para sincronização coletiva.")
+    profiles=p.get("profiles")
+    if not isinstance(profiles,list) or not 1<=len(profiles)<=30:
+        raise ValueError("Lista de titulares inválida.")
+    now=int(time.time())
+    result=[]
+    seen=set()
+    for profile in profiles:
+        if not isinstance(profile,dict): raise ValueError("Titular inválido.")
+        owner=owner_id(profile.get("owner"))
+        if owner in seen: raise ValueError("Titular duplicado na configuração.")
+        seen.add(owner)
+        initial=nsu(profile.get("initial"))
+        if initial=="000000000000000":
+            raise ValueError("O perfil importado deve ter um NSU anterior positivo.")
+        serial=str(profile.get("serial","")).strip().upper()
+        if not re.fullmatch(r"[0-9A-F]{1,128}",serial):
+            raise ValueError("Número de série inválido.")
+        uf=str(profile.get("uf",""))
+        if uf not in ("11","12","13","14","15","16","17","21","22","23","24","25","26","27","28","29","31","32","33","35","41","42","43","50","51","52","53"):
+            raise ValueError("UF inválida.")
+        name=str(profile.get("name") or "").strip()[:160]
+        # Nunca substituir cursor existente, mesmo se o FSist ainda tiver dados antigos.
+        con.execute("INSERT OR IGNORE INTO actors(owner,nsu) VALUES(?,?)",(owner,initial))
+        con.execute("""INSERT INTO fiscal_profiles VALUES(?,?,?,?,?,?)
+            ON CONFLICT(owner) DO UPDATE SET name=excluded.name,serial=excluded.serial,uf=excluded.uf""",
+            (owner,name,serial,uf,initial,now))
+        actor=con.execute("SELECT nsu FROM actors WHERE owner=?",(owner,)).fetchone()
+        token=secrets.token_urlsafe(32)
+        con.execute("INSERT INTO jobs(digest,expires,owner) VALUES(?,?,?)",(digest(token),j["expires"],owner))
+        result.append({"owner":owner,"name":name,"nsu":actor["nsu"],"token":token})
+    # A autorização inicial é consumida, cada titular passa a ter seu próprio token.
+    con.execute("DELETE FROM jobs WHERE digest=?",(d,))
+    return {"profiles":result}
+
 def reserve(con, handler, p):
     d,j=job(con,handler)
     owner=owner_id(p.get("owner"))
@@ -289,11 +331,11 @@ def handle(handler):
     if not parsed_url.path.startswith(PREFIX): return False
     action=parsed_url.path[len(PREFIX):]
     try:
-        if action in ("reserve","commit"):
+        if action in ("reserve","commit","enroll"):
             if handler.command!="POST": raise ValueError("Método inválido.")
             p=body(handler)
             with connection() as con:
-                result=(reserve if action=="reserve" else commit)(con,handler,p)
+                result={"reserve":reserve,"commit":commit,"enroll":enroll}[action](con,handler,p)
             handler.respond(200,result);return True
         if not handler.authorized(): raise PermissionError("Sessão não autorizada.")
         if action=="bridge" and handler.command=="POST":
@@ -317,7 +359,7 @@ def handle(handler):
             if action=="status":
                 result={"notes":con.execute("SELECT count(*) FROM notes").fetchone()[0],
                     "complete":con.execute("SELECT count(*) FROM notes WHERE complete=1").fetchone()[0],
-                    "actors":[dict(x) for x in con.execute("SELECT * FROM actors ORDER BY owner")],
+                    "actors":[dict(x) for x in con.execute("SELECT a.*,coalesce(p.name,\'\') AS name FROM actors a LEFT JOIN fiscal_profiles p ON p.owner=a.owner ORDER BY p.name,a.owner")],
                     "pending":[dict(x) for x in con.execute("SELECT owner,until_ts FROM gates WHERE nonce<>''")]}
             elif action=="search":
                 result=archive_search(con,args.get("q",[""])[0][:200])
