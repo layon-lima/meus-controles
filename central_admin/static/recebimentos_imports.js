@@ -204,35 +204,63 @@ window.NHReceivingImports=(()=>{
       return {...state,count:group.count,remaining:group.unknown?null:Number(state.item.remaining_qty)-group.amount};
     });
   }
+  function xmlReviewTotals(lines){
+    const sums=new Map();
+    for(const line of lines){
+      const unit=String(line.unit||"").trim();
+      const key=unitKey(unit);
+      const n=Number(line.quantity);
+      if(!key||!Number.isFinite(n))continue;
+      const entry=sums.get(key)||{unit,quantity:0};
+      entry.quantity+=n;sums.set(key,entry);
+    }
+    return [...sums.values()].map(x=>formatXMLQuantity(x.quantity)+" "+x.unit).join(" · ");
+  }
+  function xmlReviewStatus(state){
+    if(state.pending)return "pending";
+    if(!state.item)return "unselected";
+    if(state.remaining===null)return "conversion";
+    if(state.remaining < -1e-9)return "excess";
+    return "linked";
+  }
   function refreshXMLReconciliation(view,lines,choices,esc){
     const selections=lines.map((_,i)=>view.mask.querySelector("#rx-xml-choice-"+i).value);
     const factors=lines.map((_,i)=>view.mask.querySelector("#rx-xml-manual-"+i).value);
     const states=reconciliationState(lines,choices,selections,factors);
     const quantity=(v,u)=>formatXMLQuantity(v)+" "+u;
+    const counts={linked:0,unselected:0,pending:0,conversion:0,excess:0};
     states.forEach((state,i)=>{
       const box=view.mask.querySelector("#rx-xml-focus-"+i);
       if(!box)return;
-      const item=state.item;
+      const item=state.item,status=xmlReviewStatus(state);
+      counts[status]++;
       const row=box.closest(".rx-xml-item");
       const search=view.mask.querySelector("#rx-xml-search-"+i);
+      row.dataset.reconciliation=status;
       row.classList.toggle("has-order",!!item);
       row.classList.toggle("is-pending",state.pending);
       search.classList.toggle("is-linked",!!item);
-      let label="Após a nota",value="—",cls="";
-      if(state.pending){box.innerHTML='<span class="rx-xml-status-note">Sem pedido · aguardando vínculo</span>';return}
-      if(!item){box.innerHTML='<span class="rx-xml-status-note">—</span>';return}
-      if(state.remaining===null){value="Aguardando conversão";cls="is-warning"}
-      else{
-        const remaining=Math.abs(state.remaining)<1e-9?0:state.remaining;
-        if(remaining<0){label="Excede saldo";value=quantity(-remaining,item.unit);cls="is-danger"}
-        else{value=quantity(remaining,item.unit);cls="is-success"}
+      const before=item?quantity(item.remaining_qty,item.unit):"—";
+      let after="—",detail="",cls="";
+      if(status==="pending")detail="Sem pedido";
+      else if(status==="conversion"){after="Converter";cls="is-warning";detail="Informe a equivalência"}
+      else if(status==="excess"){after=quantity(-state.remaining,item.unit);cls="is-danger";detail="Excede saldo"}
+      else if(status==="linked"){after=quantity(Math.max(0,state.remaining),item.unit);cls="is-success"}
+      if(item&&state.count>1)detail+=(detail?" · ":"")+state.count+" itens no pedido";
+      const converted=item&&state.amount!==null&&unitKey(lines[i].unit)!==unitKey(item.unit)?"Convertido: "+quantity(state.amount,item.unit):"";
+      box.innerHTML='<div class="rx-xml-balance-cell"><span class="rx-xml-mobile-label">Saldo do pedido</span><strong class="rx-xml-balance-number">'+esc(before)+'</strong>'+(converted?'<small>'+esc(converted)+'</small>':"")+'</div>'+
+        '<div class="rx-xml-balance-cell '+cls+'"><span class="rx-xml-mobile-label">Após receber</span><strong class="rx-xml-balance-number">'+esc(after)+'</strong>'+(detail?'<small>'+esc(detail)+'</small>':"")+'</div>';
+      const mark=row.querySelector(".rx-xml-link-state");
+      if(mark){
+        const labels={linked:"Pedido vinculado",unselected:"Selecione um pedido",pending:"Sem pedido",conversion:"Conversão necessária",excess:"Excede saldo"};
+        mark.dataset.state=status;mark.title=labels[status];mark.setAttribute("aria-label",labels[status]);
       }
-      const cell=(label,value,cls="")=>'<span class="rx-xml-focus-cell '+cls+'"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong></span>';
-      box.innerHTML=cell("Saldo",quantity(item.remaining_qty,item.unit))+
-        (state.amount!==null&&unitKey(lines[i].unit)!==unitKey(item.unit)?cell("Convertido",quantity(state.amount,item.unit),"is-converted"):"")+
-        cell(label,value,cls)+
-        (state.count>1?'<span class="rx-xml-status-note">'+state.count+' itens no mesmo pedido</span>':"");
     });
+    const bar=view.mask.querySelector("#rx-xml-review-counts");
+    if(bar){
+      const labels={linked:"Vinculados",unselected:"A vincular",pending:"Sem pedido",conversion:"Conversão",excess:"Excede saldo"};
+      bar.innerHTML=Object.entries(counts).filter(([key,n])=>n>0||key==="linked").map(([key,n])=>'<span class="rx-xml-count" data-state="'+key+'"><i aria-hidden="true"></i>'+labels[key]+' <b>'+n+'</b></span>').join("");
+    }
   }
   function bindXMLPicker(view,choice,index,esc,line,refreshFocus){
     const search=view.mask.querySelector("#rx-xml-search-"+index),
@@ -334,6 +362,9 @@ window.NHReceivingImports=(()=>{
     });
     search.addEventListener("focus",()=>{open();if(value.value)search.select();});
     search.addEventListener("click",open);
+    const arrow=picker.querySelector(".rx-xml-select-arrow");
+    arrow.addEventListener("mousedown",e=>e.preventDefault());
+    arrow.addEventListener("click",()=>{if(!list.hidden){close();return}search.focus({preventScroll:true});open()});
     search.addEventListener("input",()=>{
       value.value="";query=search.value;highlight=-1;
       updateNoOrder();updateManual(null);
@@ -342,7 +373,7 @@ window.NHReceivingImports=(()=>{
     });
     search.addEventListener("blur",close);
     const otherOpened=e=>{if(e.detail!==index)close()};
-    const outside=e=>{if(!list.contains(e.target)&&!search.contains(e.target))close()};
+    const outside=e=>{if(!list.contains(e.target)&&!search.contains(e.target)&&!arrow.contains(e.target))close()};
     view.mask.addEventListener("rx-xml-picker-open",otherOpened);
     view.mask.addEventListener("pointerdown",outside);
     view.body.addEventListener("scroll",positionList,{passive:true});
@@ -434,8 +465,8 @@ window.NHReceivingImports=(()=>{
           '<div class="rx-xml-link-heading"><label for="rx-xml-search-'+index+'">Pedido de destino</label>'+
           '<label id="rx-xml-no-order-label-'+index+'" class="rx-xml-no-order"'+(choice.hasCompatible?' hidden':'')+'><input type="checkbox" id="rx-xml-no-order-'+index+'"'+(choice.hasCompatible?' disabled':'')+'><span>Sem pedido</span></label></div>'+
           '<div id="rx-xml-picker-'+index+'" class="rx-field wide rx-xml-picker">'+
-          '<div class="rx-xml-combo"><input id="rx-xml-search-'+index+'" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="rx-xml-list-'+index+'" placeholder="Selecionar pedido…" autocomplete="off" required value="'+esc(choice.suggested?orderLabel(choice.suggested):"")+'">'+
-                    '<div id="rx-xml-list-'+index+'" class="rx-xml-list" role="listbox" hidden></div></div>'+
+          '<div class="rx-xml-combo rx-xml-select-shell"><span class="rx-xml-link-state" role="img" aria-label="Selecione um pedido"></span><input id="rx-xml-search-'+index+'" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="rx-xml-list-'+index+'" placeholder="Selecionar pedido…" autocomplete="off" required value="'+esc(choice.suggested?orderLabel(choice.suggested):"")+'">'+
+                    '<button type="button" class="rx-xml-select-arrow" aria-label="Abrir pedidos da linha '+(index+1)+'"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div id="rx-xml-list-'+index+'" class="rx-xml-list" role="listbox" hidden></div></div>'+
           '<small class="rx-xml-suggestion" id="rx-xml-suggestion-'+index+'">'+
           (choice.suggested?.needsEquivalence?"Informe a equivalência de unidade":"")+'</small></div>'+
           '<input type="hidden" id="rx-xml-choice-'+index+'" name="selection_'+index+'" value="'+esc(suggested)+'">'+
@@ -446,10 +477,13 @@ window.NHReceivingImports=(()=>{
           '</div><div id="rx-xml-focus-'+index+'" class="rx-xml-focus" aria-live="polite"></div></article>';
       });
       const summary='<div class="rx-preview rx-xml-review">'+
-        '<div class="rx-preview-item rx-xml-document"><strong>NF-e '+esc(report.invoice_number||"")+'</strong>'+
-        '<small>'+esc(report.supplier||"")+" · "+esc(report.cnpj||"")+
-        ' · Chave: '+esc(report.access_key||"não encontrada")+'</small></div>'+
-        '<div class="rx-xml-lines"><div class="rx-xml-lines-header" aria-hidden="true"><span>Produto</span><span>Qtd. nota</span><span>Pedido de destino</span><span>Saldo</span></div>'+rows.join("")+'</div></div>';
+        '<div class="rx-preview-item rx-xml-document rx-xml-document-bar">'+
+        '<div class="rx-xml-doc-identity"><strong>NF-e '+esc(report.invoice_number||"")+'</strong><small>'+esc(report.supplier||"")+'</small></div>'+
+        '<div class="rx-xml-doc-key"><small>Chave da NF-e</small><span>'+esc(report.access_key||"não encontrada")+'</span></div>'+
+        '<div class="rx-xml-doc-stat"><small>Itens</small><strong>'+report.lines.length+'</strong></div>'+
+        '<div class="rx-xml-doc-stat rx-xml-doc-quantity"><small>Quantidade por unidade</small><strong>'+esc(xmlReviewTotals(report.lines)||"—")+'</strong></div></div>'+
+        '<div class="rx-xml-lines"><div class="rx-xml-lines-header" aria-hidden="true"><span>Produto</span><span>Qtd. da nota</span><span>Pedido de destino</span><span>Saldo do pedido</span><span>Após receber</span></div>'+rows.join("")+'</div>'+
+        '<div class="rx-xml-review-footer"><div id="rx-xml-review-counts" aria-live="polite"></div><span>Revise os vínculos antes de confirmar.</span></div></div>';
       const view=dialog("Conferência de NF-e (XML)",
         "",
         summary,async form=>{
@@ -478,7 +512,16 @@ window.NHReceivingImports=(()=>{
           closeDialog();await refresh();
           const pending=Number(result.pending||0),inserted=Number(result.inserted||result.registered||result.imported||0);
           toast(pending?"XML registrado: "+pending+" item(ns) sem pedido"+(inserted?" e "+inserted+" recebimento(s) vinculado(s)":"")+".":"XML registrado com sucesso.");
-        },"Confirmar XML");
+        },"Confirmar lançamento");
+      const previewButton=document.createElement("button");
+      previewButton.type="button";previewButton.className="rx-button rx-xml-view-source";previewButton.textContent="Visualizar XML";
+      previewButton.addEventListener("click",()=>{
+        // Visualizar o arquivo original, sem consulta externa e sem interpretar HTML.
+        const url=URL.createObjectURL(new Blob([file],{type:"text/plain;charset=utf-8"}));
+        const link=document.createElement("a");link.href=url;link.target="_blank";link.rel="noopener noreferrer";link.click();
+        setTimeout(()=>URL.revokeObjectURL(url),60000);
+      });
+      view.mask.querySelector(".rx-dialog-foot").prepend(previewButton);
       const refreshFocus=()=>refreshXMLReconciliation(view,report.lines,choices,esc);
       choices.forEach((choice,index)=>bindXMLPicker(view,choice,index,esc,report.lines[index],refreshFocus));
       refreshFocus();
