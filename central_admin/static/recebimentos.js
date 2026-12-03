@@ -72,7 +72,7 @@
   function dialog(title,subtitle,body,onSubmit,saveText="Salvar",variant="") {
     closeDialog();
     const host=$("#rx-dialog-layer");
-    host.innerHTML='<div class="rx-dialog-mask" id="rx-mask"><section class="rx-dialog'+(variant==="summary"?" rx-dialog-summary":"")+'" role="dialog" '+
+    host.innerHTML='<div class="rx-dialog-mask" id="rx-mask"><section class="rx-dialog'+(variant==="summary"?" rx-dialog-summary":variant==="fiscal"?" rx-dialog-fiscal":"")+'" role="dialog" '+
       'aria-modal="true" aria-labelledby="rx-dialog-title">'+
       '<header class="rx-dialog-head"><div><h2 id="rx-dialog-title">'+esc(title)+'</h2>'+
       (subtitle?'<p>'+esc(subtitle)+'</p>':"")+'</div>'+
@@ -661,14 +661,15 @@
     toast("Extraia o ZIP e execute Sincronizar.cmd no Windows. Ele recupera os titulares do FSist e seleciona os certificados automaticamente. Autorização válida por 2 horas.");
   }
   function fiscalArchive(){
-    const view=dialog("Arquivo fiscal NF-e","Pesquisa somente no banco da Central, sem consulta à SEFAZ.",
-      '<div class="rx-form-grid"><label class="rx-field wide"><span>Pesquisar NF-e</span><input type="search" id="rx-fiscal-query" placeholder="Número da NF-e, chave, fornecedor ou produto" autocomplete="off"></label></div>'+
-      '<div class="rx-inline-actions"><button type="button" class="rx-button rx-button-primary" id="rx-fiscal-find">Pesquisar</button>'+
-      '<button type="button" class="rx-button" id="rx-fiscal-sync">Sincronizar todos os titulares</button>'+
-      '<button type="button" class="rx-button" id="rx-fiscal-update">Atualizar situação</button></div>'+
-      '<p id="rx-fiscal-status" class="secondary-text" aria-live="polite"></p><div id="rx-fiscal-results"></div>',null,"", "summary");
-    // O variante summary insere uma barra própria de Excel, não usada no arquivo fiscal.
-    view.form.querySelector(".rx-summary-toolbar")?.remove();
+    const view=dialog("Arquivo fiscal NF-e","",
+      '<section class="rx-fiscal-toolbar" aria-label="Sincronização fiscal"><div class="rx-fiscal-toolbar-label"><strong>Sincronização</strong><small>Certificados do Windows · consulta manual</small></div>'+
+      '<div class="rx-fiscal-sync-actions"><button type="button" class="rx-button rx-button-primary" id="rx-fiscal-sync">Sincronizar titulares</button>'+
+      '<button type="button" class="rx-button" id="rx-fiscal-update">Atualizar situação</button></div></section>'+
+      '<section id="rx-fiscal-status" class="rx-fiscal-status" aria-live="polite">Carregando situação…</section>'+
+      '<section class="rx-fiscal-search"><label class="rx-field" for="rx-fiscal-query"><span>Pesquisar NF-e no arquivo local</span>'+
+      '<input type="search" id="rx-fiscal-query" placeholder="Número da NF-e, chave, fornecedor ou produto" autocomplete="off"></label>'+
+      '<button type="button" class="rx-button" id="rx-fiscal-find">Pesquisar</button></section>'+
+      '<div id="rx-fiscal-results" class="rx-fiscal-results"><p class="rx-fiscal-empty">Digite um número, chave ou fornecedor para localizar uma nota.</p></div>',null,"","fiscal");
     const query=view.body.querySelector("#rx-fiscal-query"),list=view.body.querySelector("#rx-fiscal-results");
     const info=view.body.querySelector("#rx-fiscal-status");
     let serial=0;
@@ -676,9 +677,14 @@
     const update=async()=>{
       const st=await (await fiscalRequest("status")).json();
       if(!info.isConnected)return;
-      info.textContent=st.notes+" NF-e armazenada(s) · "+st.complete+" com XML completo."+
-        (st.actors.length?" Último NSU: "+st.actors.map(a=>(a.name||a.owner)+" / "+a.nsu+" (cStat "+(a.last_status??"—")+")").join(" · "):" Nenhuma sincronização realizada.")+
-        (st.pending.length?" Há lote ou consulta pendente; recuperar no Windows antes de novas consultas.":"");
+      const actors=st.actors||[],pending=st.pending||[];
+      info.innerHTML='<div class="rx-fiscal-metrics">'+
+        [['NF-e armazenadas',st.notes],['XMLs completos',st.complete],['Titulares cadastrados',actors.length]].map(([label,value])=>
+          '<div class="rx-fiscal-metric"><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>').join("")+'</div>'+
+        (actors.length?'<details class="rx-fiscal-actors"><summary>NSU e situação dos titulares</summary><div class="rx-fiscal-actor-list">'+actors.map(a=>
+          '<div class="rx-fiscal-actor"><strong>'+esc(a.name||a.owner)+'</strong><small>NSU '+esc(a.nsu)+' · '+esc(a.last_status==null?"Aguardando consulta":"cStat "+a.last_status)+'</small></div>').join("")+'</div></details>':
+          '<p class="rx-fiscal-hint">Nenhuma sincronização realizada. Use Sincronizar titulares para iniciar.</p>')+
+        (pending.length?'<p class="rx-fiscal-warning">Há lote ou consulta pendente. Recupere no Windows antes de novas consultas.</p>':'');
     };
     const showNote=async(note)=>{
       const params=new URLSearchParams({owner:note.owner,key:note.key44});
@@ -722,7 +728,7 @@
     };
     view.body.querySelector("#rx-fiscal-find").addEventListener("click",()=>find().catch(error));
     query.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();find().catch(error)}});
-    view.body.querySelector("#rx-fiscal-sync").addEventListener("click",()=>fiscalBridge().catch(error));
+    view.body.querySelector("#rx-fiscal-sync").addEventListener("click",async e=>{const button=e.currentTarget;button.disabled=true;try{await fiscalBridge()}catch(err){error(err)}finally{button.disabled=false}});
     view.body.querySelector("#rx-fiscal-update").addEventListener("click",()=>update().catch(error));
     update().catch(error);
   }
