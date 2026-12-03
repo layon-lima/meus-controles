@@ -19,9 +19,21 @@ try {
         $json=ConvertTo-Json -InputObject $payload -Depth 6 -Compress
         Invoke-RestMethod -Uri ($central+$action) -Method Post -Headers $deviceHeaders -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json)) -TimeoutSec 15
     }
+    # Validação pelo parser nativo do PowerShell, sem executar o arquivo.
+    $workerPath=Join-Path $folder 'Sincronizar.ps1'
+    function Test-FiscalWorker {
+        if (!(Test-Path -LiteralPath $workerPath -PathType Leaf)) {return $false}
+        $tokens=$null
+        $parseErrors=$null
+        try {
+            $ast=[System.Management.Automation.Language.Parser]::ParseFile($workerPath,[ref]$tokens,[ref]$parseErrors)
+            return [bool]($ast -and !$parseErrors -and $ast.ParamBlock)
+        } catch {return $false}
+    }
     while ($true) {
         try {
-            $reply=Agent-Post 'agent-poll' @{label=$env:COMPUTERNAME}
+            $syntaxOK=Test-FiscalWorker
+            $reply=Agent-Post 'agent-poll' @{label=$env:COMPUTERNAME;version='20261203.2';syntax_ok=$syntaxOK}
             if ($reply.run) {
                 $runId=[string]$reply.run.id
                 $runToken=[string]$reply.run.token
@@ -33,7 +45,8 @@ try {
                     try {Agent-Post 'agent-report' $report | Out-Null} catch {}
                 }
                 try {
-                    & (Join-Path $folder 'Sincronizar.ps1') -Token $runToken -Progress $progress
+                    if (!(Test-FiscalWorker)) {throw 'Sintaxe do worker inválida. Nenhuma consulta fiscal executada.'}
+                    & $workerPath -Token $runToken -Progress $progress
                 } catch {
                     & $progress 'failed' ("Ponte interrompida: "+$_.Exception.Message) $lastReport.documents $lastReport.finished $lastReport.total
                 }
