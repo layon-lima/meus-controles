@@ -902,3 +902,106 @@
     }
   });
 })();
+
+
+/* NH_FREIGHT_PERIOD_AUTO_BEGIN */
+(()=>{
+  "use strict";
+  if(!location.pathname.startsWith("/central/modules/transportadoras/"))return;
+  const iso=value=>typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value)?value:null;
+  function shift(day,n){
+    const d=new Date(day+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);
+  }
+  function chapterRange(wf,today,chosenEnd,review){
+    const last=iso(wf.last_closed_until);
+    const start=last?shift(last,1):iso(wf.pending_close_from)||today;
+    const chosen=iso(chosenEnd);
+    const end=chosen&&chosen<=today?chosen:today;
+    if(start>end)return null;
+    if(!review)return {start,end};
+    // O motor exige continuidade e proíbe sobrepor conferências existentes.
+    // Localizar a primeira lacuna, inclusive se já houver conferências posteriores.
+    let cursor=start;
+    const checks=(wf.checks||[]).filter(c=>iso(c.start_date)&&iso(c.end_date)&&c.end_date>=start)
+      .slice().sort((a,b)=>a.start_date.localeCompare(b.start_date));
+    for(const c of checks){
+      if(c.end_date<cursor)continue;
+      if(c.start_date>cursor){
+        return {start:cursor,end:c.start_date<=end?shift(c.start_date,-1):end};
+      }
+      cursor=shift(c.end_date,1);
+      if(cursor>end)return null;
+    }
+    return {start:cursor,end};
+  }
+  function installFreightAutoPeriod(){
+    const app=typeof App==="object"?App:null;
+    if(!app||app.nhFreightAutoPeriod||typeof app.truckReviewMarkup!=="function"||typeof app.truckCloseMarkup!=="function")return;
+    app.nhFreightAutoPeriod=true;
+    let signature=null,closeSignature=null;
+    const state=()=>app.s.truckReport?.workflow;
+    const current=()=>app.s.route==="control"&&app.s.detail?.control?.mode==="caminhao"&&state()?.enabled;
+    const key=wf=>String(app.s.id)+"|"+String(wf.last_closed_until||"");
+    const reviewKey=wf=>key(wf)+"|"+(wf.checks||[]).map(c=>[c.id,c.start_date,c.end_date].join(":")).sort().join(",");
+    function synchronize(){
+      if(!current())return;
+      const wf=state(),ck=key(wf),rk=reviewKey(wf);
+      if(closeSignature!==null&&closeSignature!==ck){
+        app.s.truckCloseRange=null;app.s.truckClosePreview=null;
+      }
+      if(signature!==null&&signature!==rk){
+        app.s.truckReviewRange=null;app.s.truckReviewPreview=null;app.s.truckReviewMarked=null;
+      }
+      closeSignature=ck;signature=rk;
+    }
+    const getRange=review=>chapterRange(state(),truckDate(),review?app.s.truckCloseRange?.end:null,review);
+    for(const [method,slot,review] of [["truckReviewMarkup","truckReviewRange",true],["truckCloseMarkup","truckCloseRange",false]]){
+      const original=app[method];
+      app[method]=function(){
+        if(!current())return original.apply(this,arguments);
+        synchronize();
+        const saved=this.s[slot];
+        const automatic=getRange(review);
+        if(!saved&&automatic)this.s[slot]=automatic;
+        try{return original.apply(this,arguments)}
+        finally{if(!saved)this.s[slot]=saved}
+      };
+    }
+    const render=app.renderTruckView;
+    app.renderTruckView=function(){
+      const result=render.apply(this,arguments);
+      if(!current())return result;
+      const review=this.s.truckTab==="checks";
+      if(!review&&this.s.truckTab!=="closures")return result;
+      const form=document.querySelector((review?"#truck-panel-checks":"#truck-panel-closures")+" .truck-workflow-form");
+      if(!form||form.querySelector("[data-nh-auto-period]"))return result;
+      const range=getRange(review);
+      const button=document.createElement("button");
+      button.type="button";button.className="btn btn-sm";button.dataset.nhAutoPeriod="";
+      button.textContent="Período automático";
+      button.title="Do início do capítulo pendente até a data de fechamento";
+      button.disabled=!range;
+      button.addEventListener("click",()=>{
+        const next=getRange(review);
+        if(!next){this.toast("Não há período pendente até a data escolhida.",true);return}
+        const prefix=review?"truckReview":"truckClose";
+        const start=document.getElementById(prefix+"Start"),end=document.getElementById(prefix+"End");
+        if(!start||!end)return;
+        start.value=next.start;end.value=next.end;
+        this.truckWorkflowDateChanged(prefix);
+        // Somente consulta da prévia; nenhum checkbox marcado nem fechamento gravado.
+        if(review)void this.truckPreviewReview();else void this.truckPreviewClose();
+      });
+      form.append(button);
+      if(!range){
+        const note=document.createElement("span");note.className="secondary-text";
+        note.textContent=review?"Sem período pendente até a data de fechamento.":"Nenhum novo período até hoje.";
+        form.append(note);
+      }
+      return result;
+    };
+  }
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",installFreightAutoPeriod,{once:true});
+  else installFreightAutoPeriod();
+})();
+/* NH_FREIGHT_PERIOD_AUTO_END */
