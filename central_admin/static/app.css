@@ -135,3 +135,18 @@ html.nh-module-redirect body::before{
 .module-employees-metrics>strong{font-size:14px;color:#2e689d;font-weight:800;
  font-variant-numeric:tabular-nums;white-space:normal;line-height:1.25}
 .module-employees-metrics>small{font-size:10px;color:#7b98b0}
+
+/* Resumos da home: mesma tipografia neutra dos módulos, sem novos fundos ou cores. */
+body.nh-central-home .module-card .module-home-amounts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
+body.nh-central-home .module-card .module-home-amount{display:grid;gap:2px;min-width:0}
+body.nh-central-home .module-card .module-home-amount>strong{
+  color:var(--hz-ink,#20242b)!important;font-size:14px;font-weight:800;line-height:1.25;
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere
+}
+body.nh-central-home .module-card .module-home-amount>small{font-size:10px;line-height:1.3;color:inherit}
+body.nh-central-home .module-card .module-account-metrics{min-height:0;margin:0 0 8px}
+body.nh-central-home .module-card .module-home-amounts>.module-home-amount+ .module-home-amount{border-left:1px solid var(--hz-line,#dce0e5);padding-left:8px}
+@media(max-width:520px){
+  body.nh-central-home .module-card .module-home-amounts{grid-template-columns:1fr;gap:5px}
+  body.nh-central-home .module-card .module-home-amounts>.module-home-amount+ .module-home-amount{border:0;padding:0}
+}
