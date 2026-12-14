@@ -29,6 +29,7 @@ import receiving_pdf_region
 import receiving_fiscal_pdf
 import receiving_xml
 import receiving_gfarm
+import gfarm_movimentos
 import reports_excel
 import receiving_invoices_excel
 import pair_excel
@@ -998,6 +999,7 @@ if __name__=="__main__":
     initialize()
     ensure_windows_desktop_shortcut()
     receiving_gfarm.start_worker(db)
+    gfarm_movimentos.start_worker(db)
     server=ThreadingHTTPServer((HOST,PORT),Handler)
     print(f"Central de Controles: http://{HOST}:{PORT}",flush=True)
     try: server.serve_forever()
