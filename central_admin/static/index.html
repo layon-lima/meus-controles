@@ -10,10 +10,10 @@
   <meta name="theme-color" content="#f5f7fa">
   <title>Central Administrativa · Novo Horizonte</title>
   <script src="entry-preflight.js?v=20261123route1"></script>
-  <link rel="stylesheet" href="app.css?v=20261125detail3">
+  <link rel="stylesheet" href="app.css?v=20261214homemetrics1">
   <link rel="stylesheet" href="/central/horizon-theme.css?v=20261202moduleicons1">
   <link rel="icon" type="image/svg+xml" href="/central/module-icon/inicio.svg?v=1">
-  <script src="app.js?v=20261202moduleicons1" defer></script>
+  <script src="app.js?v=20261214homemetrics1" defer></script>
 </head>
 <body class="nh-central-home">
 <div id="nh-entry-surface" aria-hidden="true"></div>
@@ -62,6 +62,9 @@
         <a class="module-card" href="/central/modules/contas/">
           <span class="module-icon" aria-hidden="true"><img src="/central/module-icon/contas.svg?v=1" alt=""></span>
           <span class="module-name">Contas a pagar</span><span class="module-description">Vencimentos, valores e pagamentos.</span>
+          <span class="module-employees-metrics module-account-metrics" aria-live="polite">
+            <span class="module-home-amount"><strong id="moduleOverdueMoney">—</strong><small>Total vencido</small></span>
+          </span>
           <span class="module-footer"><span id="moduleAccounts">Consultar resumo</span></span>
         </a>
         <a class="module-card" href="/central/modules/recebimentos/">
@@ -84,8 +87,11 @@
           <span class="module-name">Funcionários</span><span class="module-description">Holerites, vales, contas, Pix e pagamentos por pessoa.</span>
           <span class="module-employees-metrics" aria-live="polite">
             <span id="moduleEmployees">Consultando funcionários…</span>
-            <strong id="moduleEmployeeMoney">—</strong>
-            <small id="moduleEmployeeVales">Vales por competência</small>
+            <span class="module-home-amounts">
+              <span class="module-home-amount"><strong id="moduleEmployeeMoney">—</strong><small>A pagar</small></span>
+              <span class="module-home-amount"><strong id="moduleEmployeeValesMoney">—</strong><small>A descontar</small></span>
+            </span>
+            <small id="moduleEmployeeVales" hidden></small>
           </span>
           <span class="module-footer"><span>Abrir visão completa</span></span>
         </a>
