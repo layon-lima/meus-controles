@@ -160,10 +160,13 @@ def summarize_accounts(accounts):
                re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(a.get("vencimento") or "")[:10])
                and str(a["vencimento"])[:10] < today}
     total = sum((amount(a["valor"]) for a in unpaid), Decimal("0"))
+    # Mesma seleção usada no contador de vencidas, sem limitar às 50 contas da prévia.
+    overdue_total = sum((amount(a["valor"]) for a in unpaid if a["id"] in overdue), Decimal("0"))
     return {
         "total": len(accounts), "em_aberto": len(unpaid),
         "vencidas": len(overdue),
         "valor_em_aberto": str(total.quantize(Decimal("0.01"))),
+        "valor_vencido": str(overdue_total.quantize(Decimal("0.01"))),
         "proximas": [{
             "id": a["id"], "fornecedor": str(a.get("fornecedor") or ""),
             "documento": str(a.get("documento") or ""),
