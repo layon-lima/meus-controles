@@ -17,6 +17,9 @@ function money(input) {
   return Number.isFinite(amount) ?
     amount.toLocaleString("pt-BR", {style: "currency", currency: "BRL"}) : "—";
 }
+function homeMoney(input) {
+  return input===null||input===undefined||String(input).trim()===""?"—":money(input);
+}
 function setText(id, value) { el(id).textContent = String(value === null || value === undefined ? "—" : value); }
 function setFeedback(message) {
   const box = el("feedback");
@@ -112,6 +115,7 @@ function render(data) {
   setText("subInvoices", r ? r.itens_pedido + " itens em pedidos" : "Fonte indisponível");
   setText("subLinks", a && r ? "Para conferir" : "Bases indisponíveis");
   setText("moduleAccounts", a ? a.em_aberto + " em aberto" : "Consultar contas");
+  setText("moduleOverdueMoney", a ? homeMoney(a.valor_vencido) : "—");
   setText("moduleInvoices", r ? r.notas + " notas" : "Consultar notas");
   setText("moduleLinks", a && r ? (data.sugestoes || []).length + " sugestões" : "Ver sugestões");
   const connected = !!(a && r);
@@ -155,13 +159,15 @@ async function refreshEmployeesHome() {
     if(!k)throw new Error("Resumo inválido");
     setText("moduleEmployees",k.funcionarios_com_pagamentos+
       " a receber · "+k.holerites_pendentes_mes+" holerite(s) pendente(s)");
-    setText("moduleEmployeeMoney",money(k.total_a_pagar)+" a pagar");
-    setText("moduleEmployeeVales",money(k.vales_a_descontar)+
-      " em vales ainda a descontar"+
-      (k.vales_sem_vinculo?" · "+k.vales_sem_vinculo+" sem vínculo":""));
+    setText("moduleEmployeeMoney",homeMoney(k.total_a_pagar));
+    setText("moduleEmployeeValesMoney",homeMoney(k.vales_a_descontar));
+    el("moduleEmployeeVales").hidden=!k.vales_sem_vinculo;
+    setText("moduleEmployeeVales",k.vales_sem_vinculo?k.vales_sem_vinculo+" sem vínculo":"");
   } catch(error) {
     setText("moduleEmployees","Consultar situação dos funcionários");
     setText("moduleEmployeeMoney","—");
+    setText("moduleEmployeeValesMoney","—");
+    el("moduleEmployeeVales").hidden=false;
     setText("moduleEmployeeVales","Não foi possível consultar as duas bases");
   }
 }
