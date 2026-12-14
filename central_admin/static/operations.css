@@ -502,3 +502,13 @@ body.central-operational.nh-scope-transportadoras #truck-panel-checks .nh-review
 body.central-operational.nh-scope-transportadoras #truck-panel-checks .nh-review-group-collapsed .nh-review-group-arrow{
   transform:rotate(-45deg);margin-bottom:0;
 }
+
+/* Gestão mobile no próprio controle de fretes; manter o serviço original. */
+body.central-operational.nh-scope-transportadoras .nh-driver-access{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+body.central-operational.nh-scope-transportadoras .nh-driver-access[aria-expanded="true"]{background:#e8ebef!important}
+body.central-operational.nh-scope-transportadoras .nh-driver-management[hidden]{display:none!important}
+body.central-operational.nh-scope-transportadoras .nh-driver-management{
+  width:100%;min-width:0;box-sizing:border-box;background:#fff;border:1px solid var(--hz-line,#dce0e5);border-radius:8px;margin:8px 0;
+}
+body.central-operational.nh-scope-transportadoras .nh-driver-management-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid var(--hz-line,#dce0e5)}
+body.central-operational.nh-scope-transportadoras .nh-driver-management-frame{display:block;width:100%;height:min(580px,72dvh);border:0;background:#fff}
