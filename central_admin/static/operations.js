@@ -459,11 +459,12 @@
     // O motor renderiza tanto de forma síncrona quanto depois das consultas.
     // Observar apenas a área principal cobre trocas de aba, busca e reabertura.
     if(typeof MutationObserver==="function"){
-      const observer=new MutationObserver(()=>{mountDetailLayout(app);mountFreightSwitch(app);mountReviewGroups(app);});
+      const observer=new MutationObserver(()=>{mountDetailLayout(app);mountFreightSwitch(app);mountReviewGroups(app);mountDriverManagement(app);});
       observer.observe(main,{childList:true,subtree:true});
     }
     mountDetailLayout(app);
     mountReviewGroups(app);
+    mountDriverManagement(app);
   }
 
   // Transportadoras é o próprio livro de fretes. Resolver o controle pelo
@@ -496,6 +497,51 @@
       btn.textContent="Histórico";btn.addEventListener("click",()=>app.navigate("history"));bar.append(btn);
     }
     header.append(bar);
+  }
+
+  // Integra a gestão já existente do serviço nh-motorista. Não cria ou
+  // substitui credenciais, não envia lançamentos e não acessa a API financeira.
+  const driverManagementPath="/central/motorista/gestao";
+  let driverManagementControl=null;
+  function mountDriverManagement(app){
+    if(active!=="transportadoras"||app.s.route!=="control"||app.s.detail?.control?.mode!=="caminhao")return;
+    const controlId=String(app.s.detail.control.id??app.s.id??"");
+    // O serviço mobile atual possui um único motorista/controle de destino.
+    const target=defaultFreightControl(app.s.state);
+    if(target&&String(target.id)!==controlId)return;
+    const header=document.querySelector("#main .nh-detail-header");
+    if(!header||header.querySelector(".nh-driver-access"))return;
+    const actions=header.querySelector(".truck-nav-actions,.nh-detail-actions")||header;
+    const button=document.createElement("button");
+    button.type="button";button.className="btn btn-sm nh-driver-access";
+    button.innerHTML='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><span>Motorista</span>';
+    button.setAttribute("aria-controls","nh-driver-management");
+    const panel=document.createElement("section");panel.id="nh-driver-management";
+    panel.className="nh-driver-management";panel.hidden=true;
+    panel.setAttribute("aria-label","Gerenciamento de acesso do motorista");
+    const top=document.createElement("div");top.className="nh-driver-management-head";
+    const title=document.createElement("strong");title.textContent="Acesso do motorista";
+    const close=document.createElement("button");close.type="button";close.className="btn btn-sm";close.textContent="Fechar";
+    top.append(title,close);panel.append(top);
+    let frame=null;
+    function show(){
+      driverManagementControl=controlId;panel.hidden=false;button.setAttribute("aria-expanded","true");
+      if(!frame){
+        frame=document.createElement("iframe");frame.className="nh-driver-management-frame";
+        frame.title="Gerenciar e enviar código do motorista";frame.src=driverManagementPath;
+        frame.referrerPolicy="same-origin";frame.allow="clipboard-write; web-share";
+        panel.append(frame);
+      }
+    }
+    function hide(){
+      driverManagementControl=null;panel.hidden=true;button.setAttribute("aria-expanded","false");
+      button.focus({preventScroll:true});
+    }
+    button.setAttribute("aria-expanded","false");
+    button.addEventListener("click",()=>panel.hidden?show():hide());
+    close.addEventListener("click",hide);
+    actions.append(button);header.after(panel);
+    if(driverManagementControl===controlId)show();
   }
 
   // Janela de lançamento de fretes: usa o rascunho original da Central.
@@ -683,6 +729,7 @@
       mountDetailLayout(this);
       mountFreightSwitch(this);
       mountReviewGroups(this);
+      mountDriverManagement(this);
       close();
       releaseEntryAfterRealRender(this);
       return rendered;
