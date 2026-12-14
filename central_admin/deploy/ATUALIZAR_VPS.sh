@@ -152,6 +152,25 @@ if command -v node >/dev/null 2>&1; then
   node --check "$APP/static/funcionarios.js"
   node --check "$APP/static/holerites_vales.js"
 fi
+# Resumo da Home: fixture isolada, sem acesso a bancos.
+(cd "$(dirname "$APP")" && python3 - <<'PY'
+from central_admin.core import summarize_accounts
+rows = [
+    {"id":1,"paga":False,"valor":"120.35","vencimento":"2000-01-01"},
+    {"id":2,"paga":True,"valor":"999.00","vencimento":"2000-01-01"},
+    {"id":3,"paga":False,"valor":"500.00","vencimento":"9999-12-31"},
+    {"id":4,"paga":False,"valor":"80.00","vencimento":""},
+]
+r=summarize_accounts(rows)
+assert r["vencidas"]==1 and r["valor_vencido"]=="120.35"
+assert r["valor_em_aberto"]=="700.35"
+assert summarize_accounts([])["valor_vencido"]=="0.00"
+assert summarize_accounts([{"id":i,"paga":False,"valor":"1.01","vencimento":"2000-01-01"} for i in range(60)])["valor_vencido"]=="60.60"
+print("OK: total vencido considera todas as contas vencidas nao pagas.")
+PY
+) || fail "Total vencido inconsistente."
+grep -Fq 'id="moduleOverdueMoney"' "$APP/static/index.html" || fail "Resumo vencido ausente."
+grep -Fq 'id="moduleEmployeeValesMoney"' "$APP/static/index.html" || fail "Resumo de descontos ausente."
 # Fixture fictícia, sem acesso aos bancos financeiros.
 (cd "$(dirname "$APP")" && python3 - <<'PY'
 from central_admin.funcionarios import _payment_quote
@@ -610,7 +629,7 @@ for p in files:
     assert root.find(".//{http://www.w3.org/2000/svg}linearGradient") is not None
 print("OK: nove SVGs distintos em degrade, conferidos localmente e no HTTPS.")
 PY
-for asset in horizon-theme.css horizon-logo.svg confirm-actions.js confirm-actions.css form-drafts.js form-drafts.css operations.js operations.css app.css launcher.js; do
+for asset in horizon-theme.css horizon-logo.svg confirm-actions.js confirm-actions.css form-drafts.js form-drafts.css operations.js operations.css app.css app.js launcher.js; do
   curl -fsS --max-time 15 -H 'Cache-Control: no-cache' \
     "$PUBLIC/$asset?v=verify-$(date +%s)-$RANDOM" -o "$TMP/public-asset" \
     || fail "Recurso HTTPS $asset indisponivel."
