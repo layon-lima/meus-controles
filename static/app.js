@@ -1052,7 +1052,7 @@ async function abrirIntegracaoGF(){
 // Cabeçalho compartilhado. Mantém os elementos originais e seus eventos de módulo.
 function setupPageHeader(){
   const main=document.getElementById("main"), bar=document.querySelector(".workspace .topbar");
-  if(!main||!bar)return;
+  if(!main||!bar||bar.id==="pageBar")return;
   const actions=bar.querySelector(".top-actions");
   const create=actions.querySelector('[onclick*="newControl"]');
   const gf=document.getElementById("gfRuleControl")||document.createElement("button");
@@ -1144,7 +1144,7 @@ function setupPageHeader(){
       }
       const paid=find(".open-debt-total");
       if(paid)metric("Total pago · "+paid.querySelector(".open-debt-count strong").textContent+" pagamentos",paid.querySelector("strong").textContent,"green");
-      const header=".ab-header-actions,.truck-nav-actions,.debt-heading-actions,.open-debt-header-actions,.receiving-header-actions,.vf-heading-actions,.intro .actions-end";
+      const header=".nh-detail-actions,.ab-header-actions,.truck-nav-actions,.debt-heading-actions,.open-debt-header-actions,.receiving-header-actions,.vf-heading-actions,.intro .actions-end";
       for(const b of main.querySelectorAll(":is("+header+") button")){
         if(closed)continue;
         if(b.classList.contains("btn-primary"))primary.append(b);
@@ -1203,6 +1203,9 @@ function setupPageHeader(){
       if(closed){
         for(const el of strip.querySelectorAll("button,input,select"))if(!archivedAllowed(el))el.hidden=true;
       }
+    }
+    for(const extra of main.querySelectorAll(".nh-detail-header")){
+      if(!extra.querySelector("button:not([hidden]),input:not([type=hidden]),select"))extra.hidden=true;
     }
     if(menu.querySelector("button")){
       const first=menu.querySelector('button[onclick*="Settings"]');

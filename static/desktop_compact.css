@@ -309,6 +309,7 @@
 }
 
 /* CENTRAL — padrões de página e formulário */
+@media (min-width:821px){
 body:has(#pageBar),#modalRoot,#gfV2,#pageTools{
   --ink:#172f4d;--line:#dfe7ef;--accent:#087c60;--muted:#61758d;
   font-family:"Segoe UI",Arial,sans-serif!important;color:var(--ink);
@@ -391,8 +392,6 @@ body:has(#pageBar),#modalRoot,#gfV2,#pageTools{
 body :is(#pageBar,#main,#modalRoot,#gfV2) button:is(.btn-primary,.primary):not(:disabled){background:#087e5e!important;color:white!important;border-color:#087e5e!important}
 body :is(#pageBar,#main,#modalRoot,#gfV2) button:is(.btn-primary,.primary):hover:not(:disabled){background:#056749!important;color:white!important}
 body :is(#main,#modalRoot,#pageTools) button:is(.danger,.btn-danger,[onclick*="Delete"],[onclick*="delete"]){color:#ae3347!important}
-#mobileReceiving .mr-top{max-height:15dvh;box-sizing:border-box;padding-block:0}
-#mobileReceiving .mr-top-inner{min-height:0;height:min(54px,14dvh);padding-block:0}
 @media(max-width:1180px){
   #pageBar{gap:0 5px!important;padding:0 7px!important}
   #pageBar .page-options span{display:none}
@@ -459,4 +458,13 @@ body :is(#main,#modalRoot,#pageTools) button:is(.danger,.btn-danger,[onclick*="D
 @media(max-width:1050px){
   #pageBar .page-totals:has(.page-kpi:nth-child(4)){max-width:31vw}
   #pageBar .page-totals:has(.page-kpi:nth-child(4)) .page-kpi:nth-child(4){display:none}
+}
+body.nh-scope-controles #pageBar{margin-block:0!important;min-height:0!important;max-height:14dvh!important}
+body.nh-scope-controles #pageBar .top-left .nh-detail-logo{height:min(34px,6dvh)!important;width:auto!important}
+body:has(#pageBar) #main .nh-detail-header:not(:has(button:not([hidden]),input:not([type=hidden]),select)){display:none!important}
+body:has(#pageBar) #main .nh-detail-workspace{margin-top:0!important;padding-top:0!important}
+body:has(#pageBar) #main .nh-detail-layout{display:flex!important;flex-direction:column!important;gap:0!important}
+body:has(#pageBar) #main .nh-detail-actions:empty{display:none!important}
+body:has(#pageBar) #main [hidden]{display:none!important}
+#pageBar .top-actions .page-options:not([hidden]){display:inline-flex!important}
 }

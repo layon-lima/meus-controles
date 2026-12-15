@@ -646,7 +646,11 @@ class Handler(BaseHTTPRequestHandler):
                 from pwa_assets import icon_png
                 return self.send(icon_png(192 if "192" in url else 512),mime="image/png")
             if method=="GET" and url in ("/","/index.html"):
-                return self.send((ROOT/"static"/"index.html").read_bytes(),mime="text/html; charset=utf-8")
+                html=(ROOT/"static"/"index.html").read_text(encoding="utf-8")
+                # Atualiza as URLs também quando o HTML da VPS possui personalizações locais.
+                html=re.sub(r"""(/static/(?:app[.]js|desktop_compact[.]css))(?:[?][^"']*)?(?=["'])""",
+                            r"\1?v=central-compacta-1512b",html)
+                return self.send(html.encode("utf-8"),mime="text/html; charset=utf-8")
             if method=="GET" and url=="/favicon.ico":
                 return self.send((ROOT/"assets"/"CENTRAL_DE_CONTROLES.ico").read_bytes(),mime="image/x-icon")
             if method=="GET" and url=="/static/icons.svg":
