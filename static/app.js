@@ -936,6 +936,7 @@ if(!window.matchMedia("(max-width: 820px), (hover: none) and (pointer: coarse)")
   document.getElementById("footerClock").textContent=new Date().toLocaleDateString("pt-BR");
   // Os módulos defer registrados depois de app.js completam App antes da primeira rota.
   document.addEventListener("DOMContentLoaded",async ()=>{
+    setupPageHeader();
     App.initNavigation();
     if(typeof App.renderPair!=="function"){
       const original=document.querySelector('script[src*="/static/pair.js"]');
@@ -1046,4 +1047,173 @@ async function abrirIntegracaoGF(){
   await catalog()
  }
  await safe(list)()
+}
+
+// Cabeçalho compartilhado. Mantém os elementos originais e seus eventos de módulo.
+function setupPageHeader(){
+  const main=document.getElementById("main"), bar=document.querySelector(".workspace .topbar");
+  if(!main||!bar)return;
+  const actions=bar.querySelector(".top-actions");
+  const create=actions.querySelector('[onclick*="newControl"]');
+  const gf=document.getElementById("gfRuleControl")||document.createElement("button");
+  gf.id="gfRuleControl";gf.type="button";gf.className="btn";gf.onclick=abrirIntegracaoGF;
+  const element=(tag,cls,parent)=>{
+    const node=document.createElement(tag);node.className=cls;parent.append(node);return node;
+  };
+  bar.id="pageBar";
+  const totals=element("div","page-totals",bar);
+  bar.insertBefore(totals,actions);
+  const search=actions.querySelector(".search-wrap");
+  if(search){
+    const open=element("button","btn page-search",actions);
+    open.type="button";open.innerHTML=icon("search");
+    open.title="Pesquisar controles e pastas";open.setAttribute("aria-label",open.title);
+    open.onclick=()=>{
+      search.classList.toggle("is-searching");
+      if(search.classList.contains("is-searching"))search.querySelector("input").focus();
+    };
+    document.addEventListener("click",e=>{
+      if(!search.contains(e.target)&&!open.contains(e.target)||e.target.closest(".search-result"))search.classList.remove("is-searching");
+    });
+    search.addEventListener("keydown",e=>{if(e.key==="Escape"){search.classList.remove("is-searching");open.focus()}});
+  }
+  const primary=element("div","page-primary",actions);
+  const trigger=element("button","btn page-options",actions);
+  trigger.type="button";
+  trigger.innerHTML=icon("settings")+"<span>Ajustes</span>";
+  trigger.setAttribute("aria-label","Ajustes e ferramentas da página");
+  const menu=element("div","page-menu",document.body);
+  menu.id="pageTools";menu.popover="auto";
+  trigger.setAttribute("popovertarget",menu.id);
+  menu.addEventListener("beforetoggle",e=>{
+    if(e.newState!=="open")return;
+    const box=trigger.getBoundingClientRect();
+    menu.style.top=(box.bottom+5)+"px";
+    menu.style.right=Math.max(8,innerWidth-box.right)+"px";
+  });
+  menu.addEventListener("click",e=>{if(e.target.closest("button"))menu.hidePopover()},true);
+  const strip=element("div","page-strip",bar);
+  const observer=new MutationObserver(refresh);
+  function refresh(){
+    observer.disconnect();
+    try{compose()}finally{observer.observe(main,{childList:true})}
+  }
+  function compose(){
+    if(menu.matches(":popover-open"))menu.hidePopover();
+    for(const area of [strip,primary,totals,menu])area.replaceChildren();
+    search?.classList.remove("is-searching");
+    const route=App.s.route,c=route==="control"?App.s.detail?.control:null;
+    const closed=!!c?.closed_at;
+    const find=s=>main.querySelector(s);
+    const add=(target,s)=>{const el=find(s);if(el)target.append(el);return el};
+    const metric=(label,value,tone="blue")=>{
+      if(value==null||value==="")return;
+      const item=element("div","page-kpi "+tone,totals);
+      element("small","",item).textContent=label;
+      element("strong","",item).textContent=value;
+      item.title=label+" · "+value;
+    };
+    const tool=(text,fn,symbol)=>{
+      const b=element("button","btn",menu);b.type="button";
+      b.innerHTML=icon(symbol)+E(text);b.onclick=fn;
+    };
+    const title=document.getElementById("pageTitle");
+    title.title=title.textContent;
+    bar.dataset.route=route;
+    bar.dataset.mode=c?.mode||"";
+    if(create)create.hidden=route!=="board"&&route!=="home";
+    if(gf)gf.hidden=true;
+    element("small","page-caption",menu).textContent=title.textContent;
+    if(!c){
+      const heading=find(".section-heading");
+      if(heading){
+        metric(route==="home"?"Pastas":route==="board"?"Controles":"Histórico",heading.querySelector(".secondary-text")?.textContent);
+        for(const b of heading.querySelectorAll("button")){
+          if(b.getAttribute("onclick")?.includes("newBoard")||route==="history")primary.append(b);
+          else menu.append(b);
+        }
+        heading.hidden=true;
+      }
+    }else{
+      const pair=find(".ab-balance");
+      if(pair)metric(pair.querySelector("p").textContent,pair.querySelector("strong").textContent);
+      for(const card of main.querySelectorAll(".debt-metric,.truck-fast-total,.stat-grid .stat")){
+        const label=card.querySelector("span,.stat-kicker")?.textContent.trim();
+        metric(label,card.querySelector("strong,.stat-value")?.textContent,
+          /saídas|subtraído|restante/i.test(label)?"red":/pago|entradas|somado/i.test(label)?"green":"blue");
+      }
+      const paid=find(".open-debt-total");
+      if(paid)metric("Total pago · "+paid.querySelector(".open-debt-count strong").textContent+" pagamentos",paid.querySelector("strong").textContent,"green");
+      const header=".ab-header-actions,.truck-nav-actions,.debt-heading-actions,.open-debt-header-actions,.receiving-header-actions,.vf-heading-actions,.intro .actions-end";
+      for(const b of main.querySelectorAll(":is("+header+") button")){
+        if(closed)continue;
+        if(b.classList.contains("btn-primary"))primary.append(b);
+        else{
+          if(/Settings\(/.test(b.getAttribute("onclick")||""))b.innerHTML=icon("settings")+"Configurar controle";
+          menu.append(b);
+        }
+      }
+      if(!closed){
+        if(["saldo","financeiro","calculo"].includes(c.mode))tool("Configurar controle",()=>App.editControl(c.id),"settings");
+        if(gf){gf.hidden=false;gf.innerHTML=icon("clipboard")+"Integração GFARM";menu.append(gf)}
+        tool("Renomear controle",()=>App.renameControlQuick(c.id),"edit");
+      }
+      for(const b of main.querySelectorAll(".ab-row-head .ab-row-actions button,.debt-ledger .panel-header button,.open-debt-ledger .panel-header button,.truck-ledger>.panel-header button,.details-layout .panel-header button,.receiving-toolbar button")){
+        const fn=b.getAttribute("onclick")||"";
+        if(/pairToggleHistory/.test(fn))strip.append(b);
+        else if(/export|import|RestoreIssuers|renderReceiving\(/i.test(fn)&&(!closed||/export/i.test(fn))){
+          if(b.textContent.trim()==="CSV")b.innerHTML=icon("download")+"Exportar CSV";
+          if(b.querySelector('use[href$="#file-spreadsheet"]'))b.querySelector("use").setAttribute("href","/static/icons.svg#download");
+          menu.append(b);
+        }
+      }
+      const tabs=find(".ab-tabs,.truck-tablist,.receiving-tabs,.vf-tabs");
+      if(tabs){
+        strip.prepend(tabs);
+        const picker=element("select","page-tab-picker",strip);
+        strip.prepend(picker);
+        picker.setAttribute("aria-label","Seção da página");
+        const options=[...tabs.querySelectorAll("button")];
+        options.forEach((b,i)=>picker.add(new Option(b.textContent.trim(),String(i),false,b.classList.contains("active"))));
+        picker.onchange=()=>options[Number(picker.value)].click();
+      }
+      const workflow=find(".truck-workflow-head");
+      if(workflow){
+        const status=workflow.querySelector(".truck-workflow-status");
+        metric(status.querySelector("span").textContent,status.querySelector("strong").textContent);
+        workflow.hidden=true;
+      }
+      for(const selector of [".truck-month-filter",".vf-toolbar label",".receiving-search",".receiving-toolbar",".debt-progress-wrap"]){
+        add(strip,selector);
+      }
+      if(c.mode==="recebimento"&&find(".receiving-table")){
+        App.receivingUpdateSelectionToolbar();
+        App.receivingGfarmUpdateSelection();
+      }
+      if(find(".ab-row-head small"))add(strip,".ab-row-head small");
+      for(const s of main.querySelectorAll(".ab-top,.ab-balance,.ab-row-head,.ab-summary-heading,.truck-nav,.truck-fast-summary,.truck-action-filter-row,.debt-heading,.debt-summary,.open-debt-heading,.open-debt-total,.vf-heading,.vf-toolbar,.receiving-head,.receiving-search-band,.receiving-section-heading,.intro,.stat-grid")){
+        if(!s.querySelector("button:not([hidden]),select,input:not([type=hidden])")||closed)s.hidden=true;
+      }
+      for(const s of main.querySelectorAll(".debt-ledger>.panel-header,.open-debt-ledger>.panel-header,.truck-ledger>.panel-header,.details-layout>.stack:first-child>.panel:first-child>.panel-header,.vf-ledger>.vf-table-head")){
+        if(s.querySelector("button"))continue;
+        const count=s.querySelector(".secondary-text,span");
+        if(count){count.classList.add("page-count");strip.append(count)}
+        s.hidden=true;
+      }
+      if(closed){
+        for(const el of strip.querySelectorAll("button,input,select"))if(!archivedAllowed(el))el.hidden=true;
+      }
+    }
+    if(menu.querySelector("button")){
+      const first=menu.querySelector('button[onclick*="Settings"]');
+      if(first)menu.children[0].after(first);
+    }
+    for(const button of menu.querySelectorAll("button")){
+      if(!button.querySelector("svg"))button.insertAdjacentHTML("afterbegin",icon("settings"));
+    }
+    trigger.hidden=!menu.querySelector("button");
+    strip.hidden=!strip.childElementCount;
+    bar.classList.toggle("with-strip",!strip.hidden);
+  }
+  refresh();
 }

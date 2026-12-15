@@ -307,3 +307,156 @@
   .app-shell .truck-review-table thead th:nth-child(6),
   .app-shell .truck-review-table tbody .truck-review-row td:nth-child(6){display:none}
 }
+
+/* CENTRAL — padrões de página e formulário */
+body:has(#pageBar),#modalRoot,#gfV2,#pageTools{
+  --ink:#172f4d;--line:#dfe7ef;--accent:#087c60;--muted:#61758d;
+  font-family:"Segoe UI",Arial,sans-serif!important;color:var(--ink);
+}
+#pageBar [hidden],#main [hidden],#pageTools [hidden]{display:none!important}
+#pageBar{
+  --unit:min(32px,5.55dvh);
+  box-sizing:border-box!important;display:grid!important;
+  grid-template-columns:minmax(100px,1fr) minmax(0,auto) auto!important;
+  align-items:center!important;gap:0 10px!important;min-height:0!important;
+  height:auto!important;max-height:14dvh!important;
+  padding:0 12px!important;margin:0!important;
+  background:white!important;border:1px solid #e1e8f0!important;border-radius:12px!important;
+  box-shadow:0 2px 6px #17345405!important;
+}
+#pageBar>.top-left,#pageBar>.top-actions,#pageBar>.page-totals{
+  height:min(55px,7.4dvh)!important;min-height:0!important;min-width:0!important;
+  display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:7px!important;
+  padding:0!important;margin:0!important;position:static!important;
+}
+#pageBar h1{font-size:clamp(13px,1.2vw,17px)!important;line-height:1.15!important;margin:0!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pageBar .breadcrumbs{font-size:10px!important;color:#6b7f95!important}
+#pageBar .top-left>div:last-child{min-width:0;overflow:hidden}
+#pageBar .top-actions{justify-content:flex-end!important}
+#pageBar[data-route=control] .search-wrap{display:none!important}
+#pageBar .page-primary{display:flex;align-items:center;gap:6px}
+#pageBar .page-primary:empty{display:none}
+#pageBar .page-totals{max-width:44vw;overflow:auto;scrollbar-width:thin}
+#pageBar .page-kpi{border-radius:8px;padding:3px 11px;background:#f2f7ff;color:#235ea9;white-space:nowrap;min-width:max-content}
+#pageBar .page-kpi.green{background:#eef9f4;color:#087957}
+#pageBar .page-kpi.red{background:#fff3f5;color:#ae3548}
+#pageBar .page-kpi small,#pageBar .page-kpi strong{display:block;font-size:11px;line-height:1.25;font-weight:600}
+#pageBar .page-kpi strong{font-size:15px;font-weight:750;font-variant-numeric:tabular-nums}
+#pageBar .page-strip:not([hidden]){
+  grid-column:1/-1;display:flex!important;align-items:center;gap:10px;
+  border-top:1px solid #edf1f6;height:min(43px,6dvh);overflow:auto;scrollbar-width:thin;white-space:nowrap;
+}
+#pageBar .page-strip>*{flex:0 0 auto;margin:0!important}
+#pageBar .page-strip :is([role=tablist],.receiving-toolbar,.truck-month-filter,label){
+  display:flex!important;gap:5px!important;align-items:center!important;flex-wrap:nowrap!important;
+  background:transparent!important;border:0!important;padding:0!important;min-height:0!important;
+  color:#4c627e;font-size:12px;
+}
+#pageBar .page-strip [role=tablist]{margin-right:auto!important;width:auto!important;overflow:visible!important}
+#pageBar .page-strip .receiving-search{width:clamp(160px,20vw,350px)!important;min-width:0!important}
+#pageBar .page-strip :is(input[type=search],select){border:1px solid #dbe5ef!important;border-radius:8px!important;background:#f8fafd!important;padding:3px 8px!important;min-height:0!important;height:var(--unit)!important;font-size:12px!important}
+#pageBar .page-strip .debt-progress-wrap{flex:1;max-width:460px}
+#pageBar .page-strip .receiving-toolbar{width:auto!important}
+#pageBar .ui-icon,#pageTools .ui-icon{height:15px;width:15px;flex:none}
+#pageBar .page-strip [role=tab],#pageBar .btn,#main :is(.btn,.mini-action),#modalRoot :is(.btn,.mini-action,.modal-footer button),#gfV2 button,#pageTools button{
+  box-sizing:border-box!important;background:#fff!important;color:#294d74!important;
+  border:1px solid #d9e4f0!important;border-radius:8px!important;box-shadow:none!important;
+  font:600 12px/1.2 "Segoe UI",Arial,sans-serif!important;
+  min-height:32px!important;padding:6px 11px!important;gap:6px!important;cursor:pointer;
+}
+#pageBar :is(.btn,[role=tab]){height:var(--unit)!important;min-height:0!important;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;padding-block:0!important}
+#pageBar .page-strip [role=tab]{min-height:0!important;border-color:transparent!important;white-space:nowrap}
+#pageBar .page-strip [role=tab][aria-selected=true],#pageBar .page-strip [role=tab].active{color:#175ba9!important;background:#edf5ff!important;border-color:#d3e6ff!important}
+#main .table-actions{display:flex;gap:5px;align-items:center}
+#main .mini-action,#main td .btn{min-height:27px!important;padding:4px 8px!important;font-size:11px!important}
+#main :is(.panel,.board-card,.control-card),#modalRoot .modal,#gfV2{border:1px solid #e1e8f0!important;border-radius:12px!important;background:white!important}
+#main table thead th{background:#f5f8fb;color:#49617d;font-size:11px;font-weight:650}
+#main table tbody td{font-size:12px;border-color:#e9eef4}
+#main.main{padding-top:6px!important;margin-top:0!important}
+#main :is(.ab-view,.vf-page,.truck-entries-view,.details-layout,.debt-ledger,.open-debt-ledger,.receiving-table,.truck-ledger){margin-top:0!important;padding-top:0!important}
+#pageTools{position:fixed;inset:auto;width:min(265px,90vw);margin:0;padding:6px;border:1px solid #dae4ee;border-radius:12px;max-height:75dvh;overflow:auto;box-shadow:0 12px 35px #16325524;background:white}
+#pageTools .page-caption{display:block;padding:9px 10px;color:#64768d;font-weight:650;overflow-wrap:anywhere;border-bottom:1px solid #e8eef4}
+#pageTools button{display:flex!important;width:100%!important;align-items:center;justify-content:flex-start!important;border-color:transparent!important;text-align:left;min-height:36px!important}
+#modalRoot .modal,#gfV2{box-shadow:0 18px 60px #172f4d30!important}
+#modalRoot :is(.modal-header,.modal-footer){padding:13px 18px!important;background:#fff!important;border-color:#e4ebf3!important;gap:8px}
+#modalRoot .modal-header h2,#gfV2 header strong{font-size:18px!important;color:#152b48!important;line-height:1.3!important}
+#modalRoot .form-grid{gap:12px!important}
+#modalRoot .field label,#modalRoot .field>span:first-child,#gfV2 form label{font:600 12px/1.4 "Segoe UI",Arial,sans-serif!important;color:#47627e}
+:is(#modalRoot,#gfV2,#main form) :is(input:not([type=checkbox],[type=radio],[type=file],[type=hidden],[type=range],[type=color],[type=submit],[type=button]),select,textarea){
+  box-sizing:border-box;min-width:0;border:1px solid #d6e1ed!important;border-radius:8px!important;
+  min-height:36px;padding:8px 10px;font:400 13px/1.35 "Segoe UI",Arial,sans-serif!important;color:#243e58;
+}
+:is(#modalRoot,#gfV2,#pageBar,#main,#pageTools) :is(input,button,select,textarea):focus-visible{outline:2px solid #75adf0!important;outline-offset:1px}
+:is(#pageBar,#pageTools,#main,#modalRoot,#gfV2) :is(.btn,.mini-action,button):hover:not(:disabled):not([role=tab]):is(.btn,.mini-action,#gfV2 button,#pageTools button){background:#f0f6fd!important;border-color:#b6cfe9!important}
+body :is(#pageBar,#main,#modalRoot,#gfV2) button:is(.btn-primary,.primary):not(:disabled){background:#087e5e!important;color:white!important;border-color:#087e5e!important}
+body :is(#pageBar,#main,#modalRoot,#gfV2) button:is(.btn-primary,.primary):hover:not(:disabled){background:#056749!important;color:white!important}
+body :is(#main,#modalRoot,#pageTools) button:is(.danger,.btn-danger,[onclick*="Delete"],[onclick*="delete"]){color:#ae3347!important}
+#mobileReceiving .mr-top{max-height:15dvh;box-sizing:border-box;padding-block:0}
+#mobileReceiving .mr-top-inner{min-height:0;height:min(54px,14dvh);padding-block:0}
+@media(max-width:1180px){
+  #pageBar{gap:0 5px!important;padding:0 7px!important}
+  #pageBar .page-options span{display:none}
+  #pageBar .page-totals{max-width:32vw}
+  #pageBar .page-kpi{padding-inline:7px}
+  #pageBar .page-kpi strong{font-size:13px}
+  #pageBar .top-actions .btn{padding-inline:8px!important}
+}
+@media(max-height:650px){
+  #pageBar .breadcrumbs{display:none}
+  #pageBar .page-kpi small{font-size:10px}
+  #pageBar .page-kpi strong{font-size:12px}
+  #pageBar .page-kpi{padding-block:0}
+  #pageBar .btn,#pageBar .page-strip [role=tab]{font-size:11px!important;padding-block:0!important}
+}
+#pageBar .page-search,#pageBar .page-strip .page-tab-picker{display:none!important}
+#pageBar[data-route=control] .page-search{display:inline-flex!important}
+#pageBar[data-route=control] .search-wrap.is-searching{
+  display:block!important;position:absolute!important;right:10px;top:100%;z-index:40;
+  border-radius:10px;padding:8px;background:white;box-shadow:0 6px 22px #14284326
+}
+#pageBar .search-wrap.is-searching .search{display:flex!important;width:min(380px,70vw)!important}
+#pageBar .page-count{font-size:11px;color:#62738a}
+#pageBar .page-strip [role=tablist]:not([hidden]){flex:none!important}
+#pageBar .page-strip .truck-month-filter select{width:auto!important}
+#pageBar .page-strip .receiving-toolbar:empty{display:none!important}
+#pageBar .page-strip .receiving-toolbar .receiving-selected-count{font-size:11px}
+#pageBar .page-totals{max-width:45vw}
+#pageBar .page-kpi{min-width:max-content;flex:0 0 auto;overflow:hidden}
+#pageBar .page-kpi small{overflow:hidden;text-overflow:ellipsis}
+#pageBar .page-kpi strong{font-size:clamp(12px,1.1vw,15px)}
+#pageBar .page-kpi small{max-width:26vw}
+#pageBar .page-totals .page-kpi:only-child strong{max-width:30vw;overflow:hidden;text-overflow:ellipsis}
+#pageBar .page-strip .page-count{margin-left:auto!important}
+#pageBar .top-left .mobile-menu{display:none!important}
+@media(max-width:1250px){
+  #pageBar .page-totals{max-width:36vw}
+  #pageBar .page-kpi{padding-inline:5px}
+  #pageBar .page-kpi small{font-size:10px}
+  #pageBar .page-kpi strong{font-size:12px}
+  #pageBar[data-mode=recebimento] .page-strip [role=tablist]{display:none!important}
+  #pageBar[data-mode=recebimento] .page-strip .page-tab-picker{display:block!important}
+  #pageBar .page-strip .receiving-toolbar{gap:3px!important}
+  #pageBar .page-strip .receiving-search{width:160px!important}
+}
+@media(max-width:1050px){
+  #pageBar .page-strip [role=tablist]{display:none!important}
+  #pageBar .page-strip .page-tab-picker{display:block!important;max-width:165px}
+  #pageBar .page-totals{max-width:31vw}
+  #pageBar .page-count{display:none}
+  #pageBar .page-strip .receiving-toolbar .receiving-selected-count{display:none}
+  #pageBar .page-strip .receiving-search{width:135px!important}
+  #pageBar .page-strip .btn{padding-inline:5px!important;font-size:11px!important}
+  #pageBar .page-strip .btn svg{display:none}
+  #pageBar .page-strip{gap:5px!important}
+}
+#pageBar .page-strip .page-tab-picker{margin-right:auto!important}
+#pageBar .page-strip .page-tab-picker:not([hidden]){flex:0 1 auto}
+#pageBar .page-strip .page-count{white-space:nowrap}
+#pageBar .page-strip .receiving-toolbar [hidden],#pageBar [hidden][hidden],#pageTools [hidden][hidden]{display:none!important}
+#pageBar .page-strip .page-count:empty{display:none}
+#pageBar .page-strip .receiving-toolbar label:has(input[hidden]){display:none!important}
+#pageBar .page-totals:has(.page-kpi:nth-child(4)){max-width:42vw}
+@media(max-width:1050px){
+  #pageBar .page-totals:has(.page-kpi:nth-child(4)){max-width:31vw}
+  #pageBar .page-totals:has(.page-kpi:nth-child(4)) .page-kpi:nth-child(4){display:none}
+}
