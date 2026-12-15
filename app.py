@@ -713,6 +713,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send({"ok":True,"app":"Central de Controles","app_id":"br.com.layon.meus-controles","version":"1.0","release":"20261027-pedidos-pdf-ocr-dbfix-v12","import_formats":["central-pair-financial-v1","central-pair-records-v1","central-pair-mixed-v1"]})
             with db() as con:
                 guard_archive_write(con,method,url)
+                gf_rule_match=re.fullmatch(r"/api/controls/([0-9]+)/gfarm-v2",url)
+                if method=="POST" and gf_rule_match:
+                    return self.send(gfarm_movimentos.handle(con,get_control(con,int(gf_rule_match[1])),self.input()))
                 archive_route=re.fullmatch(r"/api/controls/(\d+)/close",url)
                 if method=="POST" and archive_route:
                     cid=int(archive_route[1])

@@ -251,6 +251,15 @@ const App = {
     const typeBtn=document.getElementById("changeCurrentControlType");
     if(typeBtn)typeBtn.hidden=this.s.route!=="control"||closed;
     const closeBtn=document.getElementById("closeCurrentControl");
+    if(closeBtn){
+      let gf=document.getElementById("gfRuleControl");
+      if(!gf){
+        gf=document.createElement("button");gf.id="gfRuleControl";gf.type="button";
+        gf.className="btn btn-quiet btn-sm";gf.textContent="Integrar GFARM";
+        gf.onclick=abrirIntegracaoGF;closeBtn.before(gf);
+      }
+      gf.hidden=this.s.route!=="control"||closed;
+    }
     if(closeBtn)closeBtn.hidden=this.s.route!=="control"||closed;
     document.getElementById("historyLink")?.classList.toggle("active",this.s.route==="history");
     const notice=document.getElementById("archivedNotice");
@@ -936,4 +945,99 @@ if(!window.matchMedia("(max-width: 820px), (hover: none) and (pointer: coarse)")
   document.getElementById("footerClock").textContent=new Date().toLocaleDateString("pt-BR");
   App.initNavigation();
   App.load();
+}
+// INICIO GF V2
+
+async function abrirIntegracaoGF(){
+ const id=App.s.id, ctrl=App.s.detail.control;
+ const api=data=>App.api("/api/controls/"+id+"/gfarm-v2","POST",data);
+ const dlg=document.createElement("dialog");
+ dlg.id="gfV2";
+ document.body.append(dlg);
+ dlg.onclose=()=>{dlg.remove();if(App.s.id===id)App.load()};
+ dlg.innerHTML=`<style>
+ #gfV2{width:min(650px,95vw);max-height:90dvh;padding:22px;border:0;border-radius:20px;color:#17332d;background:white;box-shadow:0 15px 65px #102e3033;font:14px/1.45 system-ui}
+ #gfV2::backdrop{background:#132f3d66}
+ #gfV2 header,#gfV2 footer,#gfV2 article{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap;background:white;position:static;padding:10px 0}
+ #gfV2 article{border-bottom:1px solid #e2ebe8}
+ #gfV2 article div{flex:1;min-width:180px;overflow-wrap:anywhere}
+ #gfV2 small{display:block;color:#516965;font-size:12px}
+ #gfV2 button{border:0;border-radius:9px;background:#e9f3ef;color:#10654c;font-weight:600;cursor:pointer;padding:10px 14px}
+ #gfV2 button.primary{background:#127356;color:white}
+ #gfV2 button:disabled{opacity:.5}
+ #gfV2 form{display:grid;gap:12px}
+ #gfV2 label{display:grid;gap:5px;font-weight:600}
+ #gfV2 input,#gfV2 select{width:100%;min-width:0;box-sizing:border-box;background:#fff;color:#213b34;border:1px solid #cbdcd6;border-radius:9px;padding:9px;font:14px system-ui;height:auto}
+ #gfV2 .dates{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+ #gfV2 details{padding:10px 0}
+ #gfV2 summary{cursor:pointer;font-weight:600}
+ #gfV2 [data-pick]{max-height:160px;overflow:auto}
+ #gfV2 [data-pick] label{display:flex;align-items:center;gap:8px;font-weight:400;padding:6px}
+ #gfV2 input[type=checkbox]{width:17px;height:17px}
+ #gfV2 [hidden]{display:none!important}
+ #gfV2 [role=alert]{color:#a23619}
+ </style><header><div><small>INTEGRAÇÃO GFARM</small><strong style="font-size:19px">${E(ctrl.name)}</strong></div><button data-close>Fechar</button></header><div role=alert></div><div data-body>Consultando regras…</div>`;
+ dlg.showModal();
+ const $=s=>dlg.querySelector(s), body=$("[data-body]"),err=$("[role=alert]");
+ $("[data-close]").onclick=()=>dlg.close();
+ const safe=fn=>async ev=>{ev?.preventDefault();err.textContent="";const b=ev?.currentTarget;if(b)b.disabled=true;try{await fn()}catch(e){err.textContent=e.message;err.scrollIntoView({block:"nearest"})}finally{if(b)b.disabled=false}};
+ const row=(day,desc,v,side)=>`<article><div><small>${E(day.split("-").reverse().join("/"))} · ${E(side)}</small>${E(desc)}</div><b>${currency(v)}</b></article>`;
+ async function list(){
+  const d=await api({op:"listar"});
+  body.innerHTML=`${d.native?"":"<p>Extrato financeiro separado. Os lançamentos abaixo não alteram os totais deste módulo.</p>"}<footer><b>Regras deste controle</b><button data-add class=primary>+ Nova regra</button></footer>${d.rules.map(r=>`<article><div><b>${r.tipo==="ABASTECIMENTO"?"Abastecimento":"Saída para consumo"} · ${E(r.rotulo)}</b><small>${r.operador?"Operador "+E(r.operador)+" · ":""}${E(r.nomes.join(", ")||(r.tipo==="ABASTECIMENTO"?"Todas as máquinas":"Todos os produtos"))} · ${E(r.busca)} · ${E(r.inicio)} a ${E(r.fim||"hoje")} · ${r.preco?currency(r.preco)+"/un.":"Custo do estoque"}</small><small>${r.active?E(r.msg):"Pausada"}</small></div><button data-id="${r.id}">${r.active?"Pausar":"Retomar"}</button></article>`).join("")||"<p>Nenhuma regra ativa. Escolha o que acompanhar no GFARM.</p>"}<footer><button data-sync>Sincronizar agora</button><button data-refresh>Atualizar</button></footer><b>Últimos lançamentos</b>${d.hist.map(x=>row(x.day,x.descr,x.val,x.side)).join("")||"<p>Sem lançamentos.</p>"}`;
+  $("[data-refresh]").onclick=safe(list);
+  $("[data-sync]").onclick=safe(async()=>{await api({op:"sincronizar"});App.toast("Sincronização solicitada.");setTimeout(()=>{if(dlg.open&&!$("form"))safe(list)()},1600)});
+  dlg.querySelectorAll("[data-id]").forEach(b=>b.onclick=safe(async()=>{await api({op:"alternar",id:b.dataset.id});await list()}));
+  $("[data-add]").onclick=safe(()=>form(d));
+ }
+ async function form(d){
+  const opts=Object.entries(d.opts);
+  if(!opts.length)throw Error("Cadastre um tipo financeiro neste controle.");
+  body.innerHTML=`<form><label>O que controlar?<select name=tipo><option value=ABASTECIMENTO>Abastecimentos</option><option value=SAIDA_CONSUMO>Saídas para consumo</option></select></label>
+  <label>Como lançar?<select name=lado required>${opts.length>1?'<option value="">Escolha o sentido do lançamento</option>':""}${opts.map(([k,v])=>`<option value="${E(k)}">${E(v)}</option>`).join("")}</select></label>
+  <label data-op>Operador do abastecimento<select name=operador></select></label>
+  <details><summary data-title></summary><input data-search placeholder="Pesquisar"><div data-pick></div></details>
+  <details><summary>Palavras-chave, período e preço</summary>
+  <label>Qualquer palavra ou expressão<input name=busca placeholder="Separe por vírgula" maxlength=160></label>
+  <div class=dates><label>Desde<input required type=date name=inicio value="${d.today}"></label><label>Até<input type=date name=fim></label></div>
+  <label>Preço fixo por unidade<input name=preco inputmode=decimal placeholder="Usar custo do estoque"></label></details>
+  <label style="display:flex;align-items:center"><input type=checkbox name=todos>Permitir regra sem filtro para todos os registros</label>
+  <small>O operador precisa coincidir com o nome gravado no GFARM. Por padrão, começa hoje e continua automaticamente. Cada produto do documento entra uma vez por controle. Em filtros sobrepostos, a primeira regra ativa tem prioridade.</small>
+  <div data-preview></div><footer><button type=button data-back>Voltar</button><button class=primary type=submit>Conferir prévia</button></footer></form>`;
+  const f=$("form"),pick=$("[data-pick]"),preview=$("[data-preview]"),submit=$("[type=submit]");
+  let ready=false;
+  function reset(){ready=false;preview.innerHTML="";submit.textContent="Conferir prévia"}
+  f.oninput=reset;
+  $("[data-back]").onclick=safe(list);
+  $("[data-search]").oninput=e=>{for(const l of pick.children)l.hidden=!normalizeSearch(l.textContent).includes(normalizeSearch(e.target.value))};
+  async function catalog(){
+   reset();submit.disabled=true;pick.textContent="Carregando…";$("[data-search]").value="";
+   const tipo=f.elements.tipo.value;
+   $("[data-title]").textContent=tipo==="ABASTECIMENTO"?"Máquinas (opcional)":"Produtos (opcional)";
+   const fuel=tipo==="ABASTECIMENTO";
+   $("[data-op]").hidden=!fuel;
+   const [items,ops]=await Promise.all([api({op:"catalogo",tipo}),fuel?api({op:"operadores",tipo}):{itens:[]}]);
+   if(f.elements.tipo.value!==tipo)return;
+   f.elements.operador.innerHTML='<option value="">Todos os operadores</option>'+ops.itens.map(v=>`<option value="${E(v)}">${E(v)}</option>`).join("");
+   if(f.elements.tipo.value!==tipo)return;
+   pick.innerHTML=Object.entries(items).map(([k,v])=>`<label><input type=checkbox name=ids value="${E(k)}">${E(v)}</label>`).join("");
+   submit.disabled=false;
+  }
+  f.elements.tipo.onchange=safe(catalog);
+  f.onsubmit=safe(async()=>{
+   const data=new FormData(f);submit.disabled=true;
+   try{
+    const payload={...Object.fromEntries(data),ids:data.getAll("ids")};
+    if(!payload.ids.length&&!payload.operador&&!payload.busca.trim()&&!payload.todos)throw Error("Escolha um filtro ou confirme a inclusão de todos.");
+    const before=JSON.stringify([...data]);
+    if(ready){await api({...payload,op:"ativar"});await list();return}
+    const r=await api({...payload,op:"prever"});
+    if(before!==JSON.stringify([...new FormData(f)]))return;
+    preview.innerHTML=`<strong>${E(payload.operador||"")} · ${E(payload.inicio)} a ${E(payload.fim||"sem data final")}</strong><br><b>${r.n} candidato(s) · ${currency(r.total)}</b><small>${E(d.opts[payload.lado])} · Até 8 exemplos. Períodos fechados ficam pendentes.</small>`+r.items.map(x=>row(x.day,x.desc,x.val,x.ok?"":"Verificar valor")).join("");
+    ready=true;submit.textContent="Ativar regra";submit.scrollIntoView({block:"nearest"});
+   }finally{submit.disabled=false}
+  });
+  await catalog()
+ }
+ await safe(list)()
 }
