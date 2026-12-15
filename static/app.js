@@ -245,22 +245,9 @@ const App = {
     document.getElementById("homeLink").classList.toggle("active",this.s.route==="home");
     document.getElementById("sideBoards").innerHTML=boards.map(b=>
       '<button class="board-link '+(this.s.route==="board"&&this.s.id===b.id?"active":"")+'" onclick="App.navigate(\'board\','+b.id+')">'+icon("folder")+'<span>'+E(b.name)+'</span><span class="count">'+controls.filter(c=>c.board_id===b.id).length+'</span></button>').join("");
-    const moveBtn=document.getElementById("moveCurrentControl");
     const closed=this.s.route==="control"&&!!this.s.detail?.control?.closed_at;
-    if(moveBtn)moveBtn.hidden=this.s.route!=="control"||closed;
-    const typeBtn=document.getElementById("changeCurrentControlType");
-    if(typeBtn)typeBtn.hidden=this.s.route!=="control"||closed;
-    const closeBtn=document.getElementById("closeCurrentControl");
-    if(closeBtn){
-      let gf=document.getElementById("gfRuleControl");
-      if(!gf){
-        gf=document.createElement("button");gf.id="gfRuleControl";gf.type="button";
-        gf.className="btn btn-quiet btn-sm";gf.textContent="Integrar GFARM";
-        gf.onclick=abrirIntegracaoGF;closeBtn.before(gf);
-      }
-      gf.hidden=this.s.route!=="control"||closed;
-    }
-    if(closeBtn)closeBtn.hidden=this.s.route!=="control"||closed;
+    const gf=document.getElementById("gfRuleControl");
+    if(gf)gf.hidden=this.s.route!=="control"||closed;
     document.getElementById("historyLink")?.classList.toggle("active",this.s.route==="history");
     const notice=document.getElementById("archivedNotice");
     if(notice){notice.hidden=!closed;if(closed)notice.textContent="Controle encerrado em "+this.s.detail.control.closed_at.slice(0,10).split("-").reverse().join("/")+" · Somente consulta";}

@@ -58,9 +58,7 @@
         </div>
         <div class="top-actions">
           <div class="search-wrap"><label class="search"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#search"></use></svg><input type="search" autocomplete="off" spellcheck="false" aria-label="Pesquisar controles ou pastas com P" aria-controls="searchResults" aria-expanded="false" id="search" placeholder="Controle ou P pasta..." onfocus="App.search(this.value)" oninput="App.search(this.value)" onkeydown="App.searchKeydown(event)"></label><div id="searchResults" class="search-results" aria-label="Resultados da pesquisa" onkeydown="App.searchResultKeydown(event)" hidden></div></div>
-          <button id="closeCurrentControl" type="button" class="btn btn-quiet btn-sm" onclick="App.closeControl(App.s.id)" hidden>Encerrar controle</button>
-          <button id="changeCurrentControlType" type="button" class="btn btn-quiet btn-sm" onclick="App.changeControlTypeForm(App.s.id)" hidden><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#settings"></use></svg><span class="hide-small">Alterar tipo</span></button>
-          <button id="moveCurrentControl" type="button" class="btn btn-quiet btn-sm" onclick="App.moveControlForm(App.s.id)" hidden><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#folder"></use></svg><span class="hide-small">Mover para pasta</span></button>
+          <button id="gfRuleControl" type="button" class="btn btn-quiet btn-sm" onclick="abrirIntegracaoGF()" hidden>Integrar GFARM</button>
           <button class="btn btn-primary" onclick="App.newControl()"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#plus"></use></svg> <span class="hide-small">Novo controle</span></button>
         </div>
       </header>
@@ -91,7 +89,7 @@
   </div>
   <div id="modalRoot"></div>
   <div id="toastRoot" role="status" aria-live="polite"></div>
-  <script src="/static/app.js?v=gf-central-20261215-3" defer></script>
+  <script src="/static/app.js?v=central-header-20261215-4" defer></script>
   <script src="/static/truck.js?v=20261127-comissao-normal-morto-v2" defer></script>
   <script src="/static/truck_workflow.js?v=20261127-nao-somar-v1" defer></script>
   <script src="/static/debt.js?v=20261022-conferencia-1" defer></script>
