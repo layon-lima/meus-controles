@@ -301,7 +301,11 @@ const App = {
     if(c.mode==="divida")return this.renderDebt();
     if(c.mode==="divida_sem_valor")return this.renderOpenDebt();
     if(c.mode==="recebimento")return this.renderReceiving();
-    if(c.mode==="acerto_ab")return this.renderPair();
+    if(c.mode==="acerto_ab"){
+      if(typeof this.renderPair==="function")return this.renderPair();
+      document.getElementById("main").innerHTML='<div class="empty-state">Não foi possível carregar o módulo de acertos. <button onclick="location.reload()">Tentar novamente</button></div>';
+      return;
+    }
     if(c.mode==="vale_funcionarios")return this.renderVales();
     const mode={"saldo":"Saldo devedor","financeiro":"Entradas e saídas","calculo":"Controle calculado","caminhao":"Controle de Caminhão"}[c.mode];
     const entries=d.entries;
@@ -930,8 +934,23 @@ document.addEventListener("click",e=>{
 // O celular tem apenas acompanhamento; não inicializar telas de edição.
 if(!window.matchMedia("(max-width: 820px), (hover: none) and (pointer: coarse)").matches){
   document.getElementById("footerClock").textContent=new Date().toLocaleDateString("pt-BR");
-  App.initNavigation();
-  App.load();
+  // Os módulos defer registrados depois de app.js completam App antes da primeira rota.
+  document.addEventListener("DOMContentLoaded",async ()=>{
+    App.initNavigation();
+    if(typeof App.renderPair!=="function"){
+      const original=document.querySelector('script[src*="/static/pair.js"]');
+      const url=new URL(original?.src||"pair.js",document.querySelector('script[src*="/static/app.js"]')?.src||document.baseURI);
+      url.searchParams.set("retry","1");
+      await new Promise(resolve=>{
+        const script=document.createElement("script");
+        script.src=url.href;
+        script.onload=script.onerror=resolve;
+        document.head.append(script);
+        setTimeout(resolve,5000);
+      });
+    }
+    App.load();
+  },{once:true});
 }
 // INICIO GF V2
 
