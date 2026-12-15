@@ -649,7 +649,7 @@ class Handler(BaseHTTPRequestHandler):
                 html=(ROOT/"static"/"index.html").read_text(encoding="utf-8")
                 # Atualiza as URLs também quando o HTML da VPS possui personalizações locais.
                 html=re.sub(r"""(/static/(?:app[.]js|desktop_compact[.]css))(?:[?][^"']*)?(?=["'])""",
-                            r"\1?v=central-unificada-1512c",html)
+                            r"\1?v=central-totais-1512d",html)
                 return self.send(html.encode("utf-8"),mime="text/html; charset=utf-8")
             if method=="GET" and url=="/favicon.ico":
                 return self.send((ROOT/"assets"/"CENTRAL_DE_CONTROLES.ico").read_bytes(),mime="image/x-icon")

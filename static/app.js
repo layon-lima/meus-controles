@@ -1050,7 +1050,83 @@ async function abrirIntegracaoGF(){
 }
 
 // Cabeçalho compartilhado. Mantém os elementos originais e seus eventos de módulo.
+// Usa o saldo do módulo para preservar fechamentos, estornos e exclusões.
+function ledgerTotal(main,mode){
+  const state=App.s;
+  const find=selector=>main.querySelector(selector);
+  function money(selector,column,label,value){
+    const panel=find(selector);
+    if(!panel||value==null||!Number.isFinite(Number(value)))return;
+    panel.querySelector(".ledger-total")?.remove();
+    const table=panel.querySelector("table");
+    if(!table){
+      const summary=document.createElement("div");
+      summary.className="ledger-total";
+      summary.textContent=label+"  ·  "+currency(value);
+      panel.append(summary);
+      return;
+    }
+    const row=table.createTFoot().insertRow();
+    row.className="ledger-total";
+    const title=document.createElement("th");
+    title.scope="row";title.colSpan=column-1;title.textContent=label;
+    row.append(title);
+    const amount=row.insertCell();
+    amount.className="numeric";amount.textContent=currency(value);
+    const rest=table.tHead.rows[0].cells.length-column;
+    if(rest>0)row.insertCell().colSpan=rest;
+  }
+  switch(mode){
+    case "acerto_ab":{
+      const s=state.pairData?.totals?.settlement;
+      if(s)money(".ab-table",4,s.debtor?s.debtor+" deve a "+s.creditor:"Contas acertadas",s.amount);
+      break;
+    }
+    case "caminhao":
+      money(".truck-ledger",4,"Saldo de caixa do período",state.truckReport?.totals?.cash_balance);
+      break;
+    case "divida":
+      money(".debt-ledger",3,"Saldo restante",state.debtData?.totals?.balance);
+      break;
+    case "divida_sem_valor":
+      money(".open-debt-ledger",3,"Total pago",state.openDebtData?.totals?.paid);
+      break;
+    case "vale_funcionarios":{
+      const data=state.valesData;
+      const selected=String(state.valesSelected||"all");
+      const person=data?.employees?.find(e=>String(e.id)===selected);
+      const value=selected==="all"?data?.totals?.remaining:person?.remaining;
+      money(".vf-ledger",3,"Total a descontar",value);
+      money(".vf-summary",4,"Total em aberto",value);
+      break;
+    }
+    case "saldo":case "calculo":case "financeiro":
+      money(".details-layout>.stack:first-child>.panel:first-child",5,"Saldo do controle",state.detail?.summary?.balance);
+      break;
+    case "recebimento":{
+      const section=find(".receiving-table");
+      if(!section||section.querySelector(".ledger-total"))return;
+      const total=document.createElement("div");
+      total.className="ledger-total";
+      section.append(total);
+      const update=()=>{
+        const rows=section.querySelectorAll("tr[data-receiving-search]");
+        const count=section.querySelectorAll("tr[data-receiving-search]:not([hidden])").length;
+        total.hidden=!rows.length;
+        total.textContent="Total de itens exibidos · "+count;
+      };
+      const observer=new MutationObserver(records=>{
+        if(records.some(r=>r.target!==total))update();
+      });
+      observer.observe(section,{childList:true,subtree:true,attributes:true,attributeFilter:["hidden"]});
+      update();
+      return observer;
+    }
+  }
+}
+
 function setupPageHeader(){
+  let receiptObserver;
   const main=document.getElementById("main"), bar=document.querySelector(".workspace .topbar");
   if(!main||!bar||bar.id==="pageBar")return;
   const actions=bar.querySelector(".top-actions");
@@ -1099,6 +1175,7 @@ function setupPageHeader(){
     try{compose()}finally{observer.observe(main,{childList:true})}
   }
   function compose(){
+    receiptObserver?.disconnect();
     if(menu.matches(":popover-open"))menu.hidePopover();
     for(const area of [strip,primary,totals,menu])area.replaceChildren();
     search?.classList.remove("is-searching");
@@ -1135,15 +1212,7 @@ function setupPageHeader(){
         heading.hidden=true;
       }
     }else{
-      const pair=find(".ab-balance");
-      if(pair)metric(pair.querySelector("p").textContent,pair.querySelector("strong").textContent);
-      for(const card of main.querySelectorAll(".debt-metric,.truck-fast-total,.stat-grid .stat")){
-        const label=card.querySelector("span,.stat-kicker")?.textContent.trim();
-        metric(label,card.querySelector("strong,.stat-value")?.textContent,
-          /saídas|subtraído|restante/i.test(label)?"red":/pago|entradas|somado/i.test(label)?"green":"blue");
-      }
-      const paid=find(".open-debt-total");
-      if(paid)metric("Total pago · "+paid.querySelector(".open-debt-count strong").textContent+" pagamentos",paid.querySelector("strong").textContent,"green");
+      receiptObserver=ledgerTotal(main,c.mode);
       const header=".nh-detail-actions,.ab-header-actions,.truck-nav-actions,.debt-heading-actions,.open-debt-header-actions,.receiving-header-actions,.vf-heading-actions,.intro .actions-end";
       for(const b of main.querySelectorAll(":is("+header+") button")){
         if(closed)continue;
@@ -1197,7 +1266,7 @@ function setupPageHeader(){
       for(const s of main.querySelectorAll(".debt-ledger>.panel-header,.open-debt-ledger>.panel-header,.truck-ledger>.panel-header,.details-layout>.stack:first-child>.panel:first-child>.panel-header,.vf-ledger>.vf-table-head")){
         if(s.querySelector("button"))continue;
         const count=s.querySelector(".secondary-text,span");
-        if(count){count.classList.add("page-count");strip.append(count)}
+        if(count)count.hidden=true;
         s.hidden=true;
       }
       if(closed){

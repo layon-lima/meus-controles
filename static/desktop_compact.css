@@ -482,4 +482,15 @@ body:has(#pageBar) #main [hidden]{display:none!important}
 #main table thead th{background:#edeff1!important;color:var(--central-ink)!important}
 #modalRoot .modal-footer,#gfV2 footer{gap:7px}
 #modalRoot .modal-footer .btn-primary:hover,#gfV2 button.primary:hover{background:var(--central-pressed)!important;color:white!important}
+
+#main table tfoot .ledger-total>:is(th,td),#main div.ledger-total{
+  padding:11px 14px!important;background:#f1f3f5!important;color:#222830!important;
+  border-top:1px solid #cbd1d7!important;font-size:13px!important;font-weight:700!important;
+  text-align:right!important;font-variant-numeric:tabular-nums;
+}
+#main table tfoot .ledger-total td.numeric{white-space:nowrap!important}
+#main .ab-table tfoot .ledger-total th{text-transform:none!important}
+#main div.ledger-total{grid-column:1/-1}
+#pageBar .page-totals:empty{display:none!important}
+#pageBar>.top-actions{grid-column:3}
 }
